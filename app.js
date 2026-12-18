@@ -252,8 +252,12 @@ const state = { mode: 'around', target: 'earth', from: 'sun', to: 'earth', dist:
 const GROUPS = [['The Sun, planets, Moon and Pluto', PLANETS], ['Moons of Jupiter', ['io', 'europa', 'ganymede', 'callisto']],
   ['Moons of Saturn', ['mimas', 'enceladus', 'tethys', 'dione', 'rhea', 'titan', 'iapetus']],
   ['Moons of Uranus', ['miranda', 'ariel', 'umbriel', 'titania', 'oberon']], ['Moon of Neptune', ['triton']]];
+const LINEUPS = ['jupiter', 'saturn', 'uranus'];          // "All moons of ...": the planet and its moons in a line
+const lineupOf = to => to && to.startsWith('all:') ? to.slice(4) : null;
 for (const sel of [$('from'), $('to')]) for (const [label, keys] of GROUPS) {
   const g = document.createElement('optgroup'); g.label = label;
+  const par = keys.length && BODY[keys[0]].parent;
+  if (sel.id === 'to' && LINEUPS.includes(par)) g.appendChild(new Option(`All moons of ${BODY[par].name}`, 'all:' + par));
   for (const k of keys) g.appendChild(new Option(BODY[k].name, k));
   sel.appendChild(g);
 }
@@ -354,10 +358,20 @@ scene.add(around);
 const stars = $('stars'), sctx = stars.getContext('2d');
 const fx = $('fx'), ctx = fx.getContext('2d');
 let W = 0, H = 0, DPR = 1;
+// Milky Way: NASA SVS Deep Star Maps 2020, stereographic view centred on the galactic core, dimmed as in Solar System Explorer
+const milkyWay = new Image();
+milkyWay.onload = () => { stars.width = 0; dirty = true; };
+milkyWay.src = 'textures/milky_way.webp?v=1';
 function drawStars() {
   stars.width = W * DPR; stars.height = H * DPR;
   sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   sctx.fillStyle = '#000'; sctx.fillRect(0, 0, W, H);
+  if (milkyWay.naturalWidth) {            // the core sits low and to the right, the band crossing behind the middle
+    const px = W * (W >= H ? 0.74 : 0.72), py = H * (W >= H ? 0.70 : 0.72), half = milkyWay.naturalWidth / 2;
+    const k = 1.04 * Math.max(px, W - px, py, H - py) / half;
+    sctx.drawImage(milkyWay, px - half * k, py - half * k, 2 * half * k, 2 * half * k);
+    return;
+  }
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const n = Math.round(W * H / 2600);
@@ -452,14 +466,16 @@ function layout() {
   const bar = $('bar');
 
   for (const k of ORDER) { BODY[k].group.visible = false; BODY[k].label.style.display = 'none'; }
+  if (!(state.mode === 'pair' && lineupOf(state.to))) L.lineup = null;
   around.visible = false;
   canvas.style.cursor = '';
   if (state.mode === 'around') {
     around.visible = true;
     bar.style.display = 'none';
     const tb = BODY[state.target], circ = 2 * Math.PI * tb.r;
-    const R = Math.max(40, Math.min(W * (tb.rings ? 0.19 : 0.27), (footTop - capBottom) * 0.42));
-    L.R = R; L.cx = W / 2; L.cy = (capBottom + footTop) / 2 + 6; L.circ = circ; L.rKm = tb.r;
+    const dimFs = Math.max(13, parseFloat(getComputedStyle($('travel')).fontSize) * 1.3), reserve = dimFs * 1.3 + 34, span = footTop - capBottom - reserve;
+    const R = Math.max(40, Math.min(W * (tb.rings ? 0.19 : 0.27), span * 0.43));
+    L.R = R; L.cx = W / 2; L.cy = capBottom + span / 2 + 6; L.circ = circ; L.rKm = tb.r; L.dimFs = dimFs;
     around.position.set(L.cx, -L.cy, 0);
     aroundBody.material = tb.mesh.material;
     aroundBody.rotation.y = -Math.PI / 2 + (state.target === 'earth' ? -20 * D2R : 0);   // Earth: Africa faces the viewer, as in the original animation
@@ -476,6 +492,8 @@ function layout() {
   } else if (state.mode === 'system') {
     canvas.style.cursor = 'grab';
     layoutSystem(W < 700 ? capBottom : ctrlBottom, footTop);   // narrow screens: map below the caption
+  } else if (lineupOf(state.to)) {
+    layoutLineup(lineupOf(state.to), capBottom, footTop);
   } else {
     const info = distanceInfo(); Object.assign(L, info);
     const A = BODY[state.from], B = BODY[state.to];
@@ -534,6 +552,89 @@ function updateRate() {
   $('badge').hidden = v === 1;
   $('badgeBig').textContent = v > 1 ? `×${v.toLocaleString('en-GB')}` : `1/${Math.round(1 / v)}`;
   $('badgeSmall').textContent = v > 1 ? 'speed-up' : 'slow motion';
+}
+
+// ---------- a planet and all its moons in a line ----------
+function layoutLineup(pk, capBottom, footTop) {
+  const P = BODY[pk], bar = $('bar');
+  $('bounce').closest('label').hidden = true;
+  const dateMode = state.dist === 'today' || state.dist === 'date';
+  const date = state.dist === 'today' ? new Date() : new Date(state.date + 'T00:00:00Z'), jd = jdFromDate(date);
+  const moons = MOON_EL.filter(m => m[2] === pk).map(([k]) => {
+    const el = BODY[k].el;
+    const d = dateMode ? Math.hypot(...moonOffset(k, jd)) : { avg: el.a, min: el.a * (1 - el.e), max: el.a * (1 + el.e) }[state.dist];
+    return { k, d, t: (d - P.r - BODY[k].r) / C };
+  }).sort((a, b) => a.d - b.d);
+  const far = moons[moons.length - 1];
+  let gap = moons[0].d - P.r;                     // moons can be enlarged, but never into each other
+  for (let i = 1; i < moons.length; i++) gap = Math.min(gap, moons[i].d - moons[i - 1].d);
+  const rMoon = Math.max(...moons.map(m => BODY[m.k].r));
+  const kM = Math.max(1, Math.min(state.size, 0.3 * gap / rMoon));
+  const m = Math.max(40, W * 0.05), top = capBottom + 16, bottom = footTop - 70;
+  let s = (far.d + P.r + BODY[far.k].r * kM) / (W - 2 * m);
+  s = Math.max(s, 2 * P.r / Math.max(60, (bottom - top) * 0.5));
+  const xP = m + P.r / s, rP = P.r / s;
+  const y = Math.max(top + rP * 1.1, Math.min(top + (bottom - top) * 0.3, bottom - rP - 120));
+  const fs = Math.max(12, Math.min(18, W * 0.0105)), rowH = fs * 2.35;
+  ctx.font = `${fs}px "Gill Sans", "Gill Sans MT", Calibri, "Segoe UI", sans-serif`;
+  const rowTop = y + Math.max(rP * (P.ring ? 0.75 : 1), 4) + 12, rows = [];
+  const place = (x, w) => {                       // lowest free row for a label centred on x
+    const left = Math.min(W - 6 - w, Math.max(6, x - w / 2));
+    let row = rows.findIndex(r => r < left - 8);
+    if (row < 0) { row = rows.length; rows.push(0); }
+    rows[row] = left + w;
+    return { left, row };
+  };
+  const pl = place(xP, ctx.measureText(P.name.toUpperCase()).width * 0.9);
+  const items = moons.map(mo => {
+    const B = BODY[mo.k], x = xP + mo.d / s, r = B.r * kM / s;
+    const w = Math.max(ctx.measureText(B.name.toUpperCase()).width * 0.9, ctx.measureText('00.000 s').width);
+    return { ...mo, x, r, w, ...place(x, w) };
+  });
+  const farItem = items[items.length - 1];
+  L.lineup = { P, pk, xP, y, rP, items, far: farItem, fs, rowTop, rowH, plabel: pl, s, kM };
+  L.s = s; L.y = y;
+  sunLight.position.set(-0.6, 0.15, 1);
+  P.group.visible = true; P.group.position.set(xP, -y, 0);
+  P.mesh.scale.set(rP, rP * (1 - P.f), rP);
+  if (P.ring) P.ring.scale.setScalar(rP);
+  for (const it of items) {
+    const B = BODY[it.k];
+    B.group.visible = it.r >= 2.5;
+    B.group.position.set(it.x, -y, 0); B.mesh.scale.setScalar(it.r);
+  }
+  const barY = rowTop + rows.length * rowH + 14;
+  bar.style.display = ''; bar.style.textAlign = 'center'; bar.style.whiteSpace = '';
+  bar.style.left = xP + 'px'; bar.style.top = barY + 'px'; bar.style.width = (farItem.x - xP) + 'px';
+  const head = { avg: 'Average distances (semi-major axes)', min: 'Closest approach (periapsis)', max: 'Farthest (apoapsis)',
+    today: `Distances today (${fmtDate(date)})`, date: `Distances on ${fmtDate(date)}` }[state.dist];
+  $('barText').innerHTML = `${head}<br>${P.name} to ${BODY[far.k].name}: ${fmtKm(far.d)}`;
+  $('title').textContent = `Moons of ${P.name}`;
+  $('sub').textContent = kM > 1.01 ? `— distances to scale; moons ×${factorText(kM)} —` : '— to scale —';
+  $('travel').textContent = `Light from ${P.name} reaches ${BODY[far.k].name} in ${fmtTravel(far.t)}`;
+  $('note').innerHTML = kM > 1.01 ? `Distances to scale<br>Moons ×${factorText(kM)}` : 'Sizes and distances to scale';
+}
+function drawLineup(dtReal) {
+  const g = L.lineup, P = g.P, fs = g.fs;
+  for (const it of g.items) if (!sim.hits[it.k] && sim.t >= it.t) sim.hits[it.k] = { t: it.t, flash: 1 };
+  if (state.pulse === 'ball') { if (!sim.done) drawBall(g.xP + (P.r + C * sim.t) / g.s, g.y); }
+  else drawRing(g.xP, g.y, (P.r + C * sim.t) / g.s, false, 0.9 * (sim.done ? Math.max(0, 1 - sim.hold / 1.6) : 1));
+  ctx.save();
+  ctx.font = `${fs}px "Gill Sans", "Gill Sans MT", Calibri, "Segoe UI", sans-serif`; ctx.fontVariantCaps = 'small-caps'; ctx.textBaseline = 'top';
+  ctx.fillStyle = '#eef1f4'; ctx.fillText(P.name, g.plabel.left, g.rowTop + g.plabel.row * g.rowH);
+  for (const it of g.items) {
+    const hit = sim.hits[it.k], ly = g.rowTop + it.row * g.rowH;
+    if (hit && hit.flash > 0) { drawFlash(it.x, g.y, it.r + 2, hit.flash); hit.flash = Math.max(0, hit.flash - dtReal / 1.2); }
+    if (it.r < 2.5) { ctx.fillStyle = DOT[it.k]; ctx.beginPath(); ctx.arc(it.x, g.y, Math.max(1.6, it.r), 0, 2 * Math.PI); ctx.fill(); }
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(it.x, g.y + Math.max(it.r, 2) + 3); ctx.lineTo(it.x, ly - 3); ctx.stroke();
+    ctx.fillStyle = '#eef1f4'; ctx.textAlign = 'center';
+    const cx = it.left + it.w / 2;
+    ctx.fillText(BODY[it.k].name, cx, ly);
+    if (hit) { ctx.fillStyle = '#ffd666'; ctx.fillText(fmtClock(hit.t, true), cx, ly + fs * 1.1); }
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
 }
 
 // ---------- solar system (top-down) ----------
@@ -720,6 +821,22 @@ function drawFlash(x, y, r, a) {
   g.addColorStop(0, `rgba(255,250,230,${0.75 * a})`); g.addColorStop(1, 'rgba(255,250,230,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, 2 * Math.PI); ctx.fill();
 }
+function drawDiameter() {                 // <-- diameter --> under the body in "Around"
+  const y = L.cy + L.R + 16, x0 = L.cx - L.R, x1 = L.cx + L.R, h = 6, fs = L.dimFs;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(235,240,246,.75)'; ctx.fillStyle = 'rgba(235,240,246,.85)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(x0 + 2, y); ctx.lineTo(x1 - 2, y); ctx.stroke();
+  for (const [x, d] of [[x0, 1], [x1, -1]]) {
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + d * 2.2 * h, y - h); ctx.lineTo(x + d * 2.2 * h, y + h); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = .45; ctx.beginPath(); ctx.moveTo(x, y - 2.2 * h); ctx.lineTo(x, y + 2.2 * h); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  const b = BODY[state.target], num = `${Math.round(2 * b.r).toLocaleString('en-GB')} km`, lab = 'Diameter  ';
+  ctx.font = `${fs}px "Gill Sans", "Gill Sans MT", Calibri, "Segoe UI", sans-serif`; ctx.textBaseline = 'top';
+  const w1 = ctx.measureText(lab).width, w2 = ctx.measureText(num).width, tx = L.cx - (w1 + w2) / 2;
+  ctx.fillStyle = '#aeb6c0'; ctx.fillText(lab, tx, y + 10);
+  ctx.fillStyle = '#fff'; ctx.fillText(num, tx + w1, y + 10);
+  ctx.restore();
+}
 function drawDots() {                      // bodies under 2.5 px: a plain coloured dot, no marker
   for (const [key, x, r] of [[state.from, L.xA, L.rA], [state.to, L.xB, L.rB]]) {
     if (r >= 2.5) continue;
@@ -750,6 +867,7 @@ function frame(now) {
       sp.scale.set(size, size * 0.8, 1);
       sp.material.opacity = Math.pow(1 - f, 1.6) * (i === 0 ? 1 : 0.55);
     }
+    drawDiameter();
     const laps = Math.floor((C * sim.t) / L.circ);
     clock.textContent = `${fmtClock(sim.t)} · ${laps} ${laps === 1 ? 'lap' : 'laps'}`;
   } else if (state.mode === 'system') {
@@ -758,6 +876,18 @@ function frame(now) {
     const rPx = drawSystem(dtReal);
     if (!sim.done && rPx > L.reachPx) { sim.done = true; clock.classList.add('done'); }
     clock.textContent = fmtClock(sim.t);
+  } else if (L.lineup && lineupOf(state.to) && state.mode === 'pair') {
+    const far = L.lineup.far;
+    if (sim.done) {
+      sim.hold += state.paused ? 0 : dtReal;
+      if (state.pulse === 'rings') sim.t += dt;
+      if (sim.hold > 1.6) restart();
+    } else {
+      sim.t += dt;
+      if (sim.t >= far.t) { sim.done = true; clock.classList.add('done'); }
+    }
+    drawLineup(dtReal);
+    clock.textContent = sim.done ? `${fmtClock(far.t, true)} — reached ${BODY[far.k].name}` : fmtClock(sim.t);
   } else {
     // one pulse at a time: out to B, back to A if bouncing, a pause, then the next
     const A = BODY[state.from], B = BODY[state.to], tr = L.travel, back = state.bounce;
@@ -844,6 +974,7 @@ for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('cl
   state.mode = b.dataset.mode; press('data-mode', state.mode);
   if (state.mode === 'moon') { state.from = 'earth'; state.to = 'moon'; state.bounce = true; }
   else if (state.mode === 'pair') { if (isEarthMoon(state.from, state.to)) { state.from = 'sun'; state.to = 'earth'; } if (was === 'moon') state.bounce = false; }
+  if (state.mode === 'moon' || state.mode === 'system') L.lineup = null;
   if (state.mode === 'system' && was !== 'system') suggestSpeed();
   if (state.mode !== 'system' && was === 'system') { state.speed = 1; $('speed').value = '1'; }
   $('bounce').checked = state.bounce;
@@ -857,9 +988,18 @@ function setPair(from, to) {
   if (from === to) { const others = ORDER.filter(k => k !== from); to = others.includes(state.from) ? state.from : others[0]; }
   state.from = from; state.to = to; $('from').value = from; $('to').value = to; dirty = true;
 }
-$('from').addEventListener('change', e => { if (state.mode === 'system') { state.from = e.target.value; dirty = true; } else setPair(e.target.value, state.to); });
-$('to').addEventListener('change', e => { const t = e.target.value; if (t === state.from) setPair(state.to, t); else setPair(state.from, t); });
-$('swap').addEventListener('click', () => setPair(state.to, state.from));
+$('from').addEventListener('change', e => {
+  const v = e.target.value, lp = lineupOf(state.to);
+  if (state.mode === 'system') { state.from = v; dirty = true; }
+  else if (lp) { if (v === lp) { state.from = v; dirty = true; } else setPair(v, lp); }
+  else setPair(v, state.to);
+});
+$('to').addEventListener('change', e => {
+  const t = e.target.value, lp = lineupOf(t);
+  if (lp) { state.from = lp; state.to = t; $('from').value = lp; dirty = true; }
+  else if (t === state.from) setPair(lineupOf(state.to) ? state.from : state.to, t); else setPair(state.from, t);
+});
+$('swap').addEventListener('click', () => { if (!lineupOf(state.to)) setPair(state.to, state.from); });
 $('target').addEventListener('change', e => { state.target = e.target.value; dirty = true; });
 $('dist').addEventListener('change', e => { state.dist = e.target.value; dirty = true; });
 $('date').addEventListener('change', e => { if (e.target.value && e.target.value >= '1950-01-01' && e.target.value <= '2050-12-31') setDate(e.target.value); });

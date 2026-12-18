@@ -118,6 +118,7 @@
       <li>Equatorial radii and flattening from the NASA Planetary Fact Sheets (Sun 695,700 km, IAU 2015 nominal). Light around a body follows its equator (Earth 40,075 km).</li>
       <li>Distances are always to scale. Bodies are true size unless “Size” says otherwise (the Sun always stays true size); enlarged bodies are capped so they never fill the gap, and the factor used is shown on screen. Bodies smaller than a pixel are drawn as a dot.</li>
       <li>Solar system view: positions and orbits to scale, seen from above the ecliptic (north up, planets orbit anticlockwise); bodies are dots. The light sphere spreads from where the source was when it emitted, and each body lights up when the sphere reaches it in 3D while the planets keep moving.</li>
+      <li>All moons of Jupiter, Saturn or Uranus: the planet and its moons in a line at their distances (semi-major axes, periapsis, apoapsis, or the true distance on a date), with the time light takes from the planet's cloud tops to each moon's surface.</li>
       <li>Light is sent one pulse at a time: out, back again if bouncing, a short pause, then the next.</li>
       <li>Bounce back: light reflected straight back, as in lunar laser ranging (about 2.5 s for the round trip).</li>
     </ul>
@@ -132,11 +133,12 @@
     <ul>
       <li>Sun, Moon, Mercury, Venus (cloud tops), Earth and its clouds, Mars, Jupiter, Saturn and rings, Uranus, Neptune: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0), based on NASA mission data.</li>
       <li>Pluto: New Horizons global map (PIA11707), NASA/JHUAPL/SwRI.</li>
+      <li>Milky Way background: <a href="https://svs.gsfc.nasa.gov/4851/" target="_blank" rel="noopener">NASA SVS Deep Star Maps 2020</a> (NASA Goddard Scientific Visualization Studio / Ernie Wright), centred on the galactic core and dimmed for display.</li>
     </ul>
     <p>Based on James O'Donoghue's animations <em>Speed of light around Earth</em>, <em>Speed of light from Earth to Moon</em> and <em>Light speed is fast, but slow</em>. Rendering: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT).</p>
     <form method="dialog"><button>Close</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="app.js?v=8"></script>
 </body>
 </html>
