@@ -870,18 +870,22 @@ function frame(now) {
     const step = state.paused ? 0.35 : (C * dtReal * state.speed) / L.rKm;
     // More than ~2.5 rad per frame and a moving streak strobes (it seems to crawl backwards, like a wagon wheel):
     // the light then covers the whole equator within a frame, so draw it as a continuous ring.
-    const full = step > 2.5, tail = Math.min(2.5, Math.max(0.35, step * 1.25)), n = full ? RING_N : STREAK_N;
-    const R = L.R * 1.012, sc = Math.max(0.6, L.R / 260);
-    lightRing.visible = full; lightRing.scale.setScalar(R);
-    for (let i = 0; i < RING_N; i++) {
-      const sp = streak[i];
-      sp.visible = i < n;
-      if (!sp.visible) continue;
-      const f = i / (n - 1), a = full ? ang + 2 * Math.PI * i / n : ang - tail * f;
-      sp.position.set(R * Math.sin(a), 0, R * Math.cos(a));
-      const size = full ? 22 * sc : (i === 0 ? 26 : 16 * (1 - 0.55 * f)) * sc;
-      sp.scale.set(size, size * 0.8, 1);
-      sp.material.opacity = full ? 0.09 : Math.pow(1 - f, 1.6) * (i === 0 ? 1 : 0.55);
+    const full = step > 2.5, R = L.R * 1.012, sc = Math.max(0.6, L.R / 260);
+    const hv = 36 * sim.t;                     // shown heads: ~5.7 laps/s, so the light reads as racing forward
+    lightRing.visible = full; lightRing.scale.setScalar(R); lightRing.material.opacity = 0.35;
+    const put = (sp, a, size, op) => { sp.visible = true; sp.position.set(R * Math.sin(a), 0, R * Math.cos(a)); sp.scale.set(size, size * 0.8, 1); sp.material.opacity = op; };
+    for (const sp of streak) sp.visible = false;
+    if (!full) {                               // the true position: a streak behind the light
+      const tail = Math.min(2.5, Math.max(0.35, step * 1.25));
+      for (let i = 0; i < STREAK_N; i++) { const f = i / (STREAK_N - 1); put(streak[i], ang - tail * f, (i === 0 ? 26 : 16 * (1 - 0.55 * f)) * sc, Math.pow(1 - f, 1.6) * (i === 0 ? 1 : 0.55)); }
+    } else {
+      // The light laps the body about once a frame or more, so any single streak strobes (it seems to crawl backwards).
+      // Show the whole equator lit (the ring) with three comets racing forward, four on the smallest bodies.
+      const k = L.rKm < 3000 ? 4 : 3, m = Math.floor(RING_N / k), tail = k === 4 ? 1.0 : 1.3;
+      for (let j = 0; j < k; j++) for (let i = 0; i < m; i++) {
+        const f = i / (m - 1);
+        put(streak[j * m + i], hv + 2 * Math.PI * j / k - tail * f, (i === 0 ? 36 : 21 * (1 - 0.5 * f)) * sc, Math.pow(1 - f, 1.5) * (i === 0 ? 1 : 0.65));
+      }
     }
     drawDiameter();
     const laps = Math.floor((C * sim.t) / L.circ);

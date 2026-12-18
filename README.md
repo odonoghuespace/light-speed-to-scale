@@ -8,7 +8,7 @@ An interactive version of James O'Donoghue's animations *Speed of light around E
 
 ## Modes
 
-- **Around:** light running round the equator of the Sun, any planet, the Moon or Pluto (Earth: 7.48 laps a second), with the body's name above it and its diameter marked underneath. When the light laps a small body about once a frame it is drawn as a continuous ring, so it never appears to run backwards.
+- **Around:** light running round the equator of the Sun, any planet, the Moon or Pluto (Earth: 7.48 laps a second), with the body's name above it and its diameter marked underneath. When the light laps a small body about once a frame or faster, the whole equator is shown lit with three comets (four on the smallest bodies) racing forward, so it never appears to run backwards; the clock and lap count stay exact.
 - **Earth ⇄ Moon:** one pulse out to the Moon and, with *Bounce back*, back again (2.51 s for the round trip), then a pause before the next.
 - **Any two:** any pair from the Sun, the planets, the Moon, Pluto and 16 moons of Jupiter, Saturn, Uranus and Neptune. Distance: average, closest or farthest over 1950–2050 (with the date), today, or any date. Light as a ball or as rings; sizes true, ×10 or ×50 (the Sun stays true size). *All moons of Jupiter / Saturn / Uranus* lines the planet and its moons up to scale and times the light reaching each one.
 - **Solar system:** real positions on any date 1950–2050, seen from above, from the inner planets out to Pluto, or around Earth, Jupiter, Saturn, Uranus or Neptune with their moons. Each body shows the time the light took to reach it. Scroll or pinch to zoom, drag to pan, double-click to reset.
