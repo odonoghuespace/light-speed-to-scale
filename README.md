@@ -1,0 +1,30 @@
+# Light Speed, to Scale
+
+The speed of light shown in real time and to scale: light circling a body, light from Earth to the Moon and back, light between any two bodies in the solar system, and a top-down solar system where a sphere of light spreads out and lights up each body as it arrives.
+
+**Live:** https://odonoghuespace.github.io/light-speed-to-scale/
+
+An interactive version of James O'Donoghue's animations *Speed of light around Earth*, *Speed of light from Earth to Moon* and *Light speed is fast, but slow*.
+
+## Modes
+
+- **Around:** light running round the equator of the Sun, any planet, the Moon or Pluto (Earth: 7.48 laps a second).
+- **Earth ⇄ Moon:** one pulse out to the Moon and, with *Bounce back*, back again (2.51 s for the round trip), then a pause before the next.
+- **Any two:** any pair from the Sun, the planets, the Moon, Pluto and 16 moons of Jupiter, Saturn, Uranus and Neptune. Distance: average, closest or farthest over 1950–2050 (with the date), today, or any date. Light as a ball or as rings; sizes true, ×10 or ×50 (the Sun stays true size).
+- **Solar system:** real positions on any date 1950–2050, seen from above, from the inner planets out to Pluto, or around Earth, Jupiter, Saturn, Uranus or Neptune with their moons. Each body shows the time the light took to reach it. Scroll or pinch to zoom, drag to pan, double-click to reset.
+- **Speed:** 1/100 to 10,000× real time; anything but real time is marked on screen (e.g. ×100). **H** hides the controls; space pauses.
+
+## Method and sources
+
+- Speed of light 299,792.458 km/s. Travel times are surface to surface; distances on the bar are centre to centre.
+- Planets and Pluto: JPL Keplerian elements (Standish, *Approximate Positions of the Planets*), good to about 0.1% in distance over 1950–2050. Earth is placed from the Earth–Moon barycentre.
+- Moon: *Astronomical Almanac* low-precision formulae.
+- Moons of the giant planets: precessing mean orbits fitted to JPL Horizons positions over 1950–2050 (starting from the JPL Planetary Satellite Mean Elements), including Mimas's and Tethys's 71-year resonance libration. Within 0.5° of Horizons for most moons and 1–3° for Europa, Mimas and Miranda.
+- Radii and flattening: NASA Planetary Fact Sheets; Sun 695,700 km (IAU 2015).
+- Surface maps: Sun, Moon, Mercury, Venus (cloud tops), Earth and its clouds, Mars, Jupiter, Saturn and rings, Uranus, Neptune from [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0, based on NASA mission data); Pluto from the New Horizons global map (PIA11707), NASA/JHUAPL/SwRI. The giant planets' moons are drawn in plain colour.
+
+Rendering uses [three.js](https://threejs.org) (MIT).
+
+## Licence
+
+Code: MIT (see `LICENSE`). The surface maps keep their own terms above: Solar System Scope maps are CC BY 4.0; NASA imagery is public domain.

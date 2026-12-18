@@ -1,0 +1,893 @@
+import * as THREE from './three.module.min.js';
+
+// ---------- physical data ----------
+const C = 299792.458;                     // km/s
+const AU = 149597870.7;                   // km
+const D2R = Math.PI / 180;
+const EPS = 23.4392911 * D2R;             // obliquity of the ecliptic, J2000
+const BODY = {                            // equatorial radius (km), flattening, obliquity (deg) for the drawing
+  sun:     { name: 'Sun',     r: 695700,   f: 0,       tilt: 7.25,  tex: 'sun.jpg',     star: true },
+  mercury: { name: 'Mercury', r: 2439.7,   f: 0.0009,  tilt: 0.03,  tex: 'mercury.jpg' },
+  venus:   { name: 'Venus',   r: 6051.8,   f: 0,       tilt: 177.4, tex: 'venus.jpg' },
+  earth:   { name: 'Earth',   r: 6378.137, f: 0.003353, tilt: 23.44, tex: 'earth.jpg', clouds: true },
+  moon:    { name: 'Moon',    r: 1738.1,   f: 0.0012,  tilt: 6.68,  tex: 'moon.jpg' },
+  mars:    { name: 'Mars',    r: 3396.2,   f: 0.00589, tilt: 25.19, tex: 'mars.jpg' },
+  jupiter: { name: 'Jupiter', r: 71492,    f: 0.06487, tilt: 3.13,  tex: 'jupiter.jpg' },
+  saturn:  { name: 'Saturn',  r: 60268,    f: 0.09796, tilt: 26.73, tex: 'saturn.jpg', rings: true },
+  uranus:  { name: 'Uranus',  r: 25559,    f: 0.02293, tilt: 97.77, tex: 'uranus.jpg' },
+  neptune: { name: 'Neptune', r: 24764,    f: 0.01708, tilt: 28.32, tex: 'neptune.jpg' },
+  pluto:   { name: 'Pluto',   r: 1188.3,   f: 0,       tilt: 122.5, tex: 'pluto.jpg' },
+};
+// Moons: precessing mean ellipses fitted to JPL Horizons vectors over 1950-2050 (start values: JPL Planetary Satellite
+// Mean Elements). Angles referred to a reference plane (pole RA, Dec, ICRF) at epoch J2000 (JD 2451545.0 TDB).
+// [key, name, parent, radius km, a km, e, w, M, i, node (deg), P (d), d(peri long)/dt, d(node)/dt (deg/day), pole RA, Dec, colour,
+//  libration of mean longitude: amplitude (deg), period (d), phase (rad) -- Mimas and Tethys only]
+const MOON_EL = [
+  ['io', 'Io', 'jupiter', 1821.6, 421484, 0.00212, 156.986, 337.023, 0.0278, 245.895, 1.7691378, 0.7050355, 0.0283215, 268.050, 64.497, '#e6d27a'],
+  ['europa', 'Europa', 'jupiter', 1560.8, 668726, 0.00410, 50.164, 340.978, 0.4636, 183.192, 3.5511821, 0.7064603, -0.0327568, 268.108, 64.498, '#dccbb0'],
+  ['ganymede', 'Ganymede', 'jupiter', 2634.1, 1070472, 0.00137, 238.171, 288.985, 0.1815, 54.525, 7.1545530, 0.0047942, -0.0074873, 268.170, 64.542, '#ab9f90'],
+  ['callisto', 'Callisto', 'jupiter', 2410.3, 1882686, 0.00738, 61.128, 86.016, 0.1840, 293.306, 16.6890177, 0.0018247, -0.0028737, 268.626, 64.751, '#86796d'],
+  ['mimas', 'Mimas', 'saturn', 198.2, 186090, 0.01475, 336.598, 10.457, 1.5715, 173.059, 0.9424221, 1.8544393, -0.9995091, 40.771, 83.521, '#c9c9c9', 43.757, 25618.0, 2.4543],
+  ['enceladus', 'Enceladus', 'saturn', 252.1, 238023, 0.00451, 40.092, 11.532, 0.1332, 131.639, 1.3702181, 0.3374161, -0.0001141, 39.653, 83.445, '#f2f5f8'],
+  ['tethys', 'Tethys', 'saturn', 531.1, 294678, 0.00015, 50.899, 237.665, 1.0910, 259.839, 1.8878025, 4.9348965, -0.1978431, 40.572, 83.538, '#e0e0e0', 2.095, 25689.9, -0.6919],
+  ['dione', 'Dione', 'saturn', 561.4, 377409, 0.00230, 42.345, 323.418, 1.7074, 173.122, 2.7369156, 0.0842603, 0.0000354, 38.597, 81.841, '#d2d2d2'],
+  ['rhea', 'Rhea', 'saturn', 763.8, 527081, 0.00105, 216.361, 204.656, 0.3315, 351.387, 4.5175028, 0.0014400, -0.0274448, 40.360, 83.555, '#c8c8c8'],
+  ['titan', 'Titan', 'saturn', 2574.7, 1221861, 0.02869, 184.359, 163.468, 0.6608, 25.164, 15.9454476, 0.0014096, -0.0006908, 35.124, 84.299, '#e2a94c'],
+  ['iapetus', 'Iapetus', 'saturn', 734.5, 3561158, 0.02833, 274.450, 208.321, 155.0050, 160.926, 79.3343122, 0.0001132, -0.0001024, 170.394, -53.510, '#b9a48a'],
+  ['miranda', 'Miranda', 'uranus', 235.8, 129856, 0.00135, 27.319, 200.322, 4.4482, 100.292, 1.4134794, 0.7557298, -0.0554616, 77.272, 15.230, '#bdbdbd'],
+  ['ariel', 'Ariel', 'uranus', 578.9, 190948, 0.00151, 269.603, 143.433, 179.9794, 29.877, 2.5204327, 0.0132785, -0.0015212, 257.322, -15.194, '#cbcbcb'],
+  ['umbriel', 'Umbriel', 'uranus', 584.7, 265984, 0.00402, 319.599, 267.040, 179.9072, 155.406, 4.1436718, 0.0183392, 0.0052997, 257.338, -15.146, '#8f8f8f'],
+  ['titania', 'Titania', 'uranus', 788.9, 436295, 0.00223, 127.608, 62.073, 179.9455, 88.098, 8.7030551, 0.0156787, 0.0066846, 257.346, -15.078, '#bab2aa'],
+  ['oberon', 'Oberon', 'uranus', 761.4, 583442, 0.00062, 134.474, 153.376, 176.9572, 116.018, 13.4633065, -0.0185576, -0.0000678, 260.262, -13.716, '#a99d95'],
+  ['triton', 'Triton', 'neptune', 1353.4, 354759, 0.00013, 77.072, 341.425, 156.9616, 177.744, 5.8765776, 0.0041484, 0.0014422, 299.406, 43.325, '#d9c5ba'],
+];
+function poleBasis(raDeg, decDeg) {       // reference plane pole -> (e1 = its ascending node on the ICRF equator, e2, pole), in ecliptic coordinates
+  const ra = raDeg * D2R, de = decDeg * D2R;
+  const P = [Math.cos(de) * Math.cos(ra), Math.cos(de) * Math.sin(ra), Math.sin(de)];
+  const n = Math.hypot(P[0], P[1]), e1 = [-P[1] / n, P[0] / n, 0];
+  const e2 = [P[1] * e1[2] - P[2] * e1[1], P[2] * e1[0] - P[0] * e1[2], P[0] * e1[1] - P[1] * e1[0]];
+  const ecl = v => [v[0], v[1] * Math.cos(EPS) + v[2] * Math.sin(EPS), -v[1] * Math.sin(EPS) + v[2] * Math.cos(EPS)];
+  return [ecl(e1), ecl(e2), ecl(P)];
+}
+for (const [key, name, parent, r, a, e, w, M, i, node, P, wd, Od, ra, dec, color, LA = 0, LP = 1, LF = 0] of MOON_EL) {
+  BODY[key] = { name, r, f: 0, tilt: 0, parent, color, el: { a, e, w, M, i, node, P, wd, Od, LA, LP, LF, basis: poleBasis(ra, dec) } };
+}
+const SATURN_RING_BASIS = poleBasis(40.589, 83.537);
+const DOT = { sun: '#ffd27a', mercury: '#bdbdbd', venus: '#f2d29b', earth: '#5f9dff', moon: '#d8d8d8', mars: '#e2583c',
+  jupiter: '#e0b98f', saturn: '#e8d6a8', uranus: '#9fdbe6', neptune: '#5b8cff', pluto: '#e0c2b4' };
+const DOT_R = { sun: 6, mercury: 2.4, venus: 3, earth: 3.2, moon: 1.6, mars: 2.8, jupiter: 4.6, saturn: 4.2, uranus: 3.6, neptune: 3.6, pluto: 2.2 };
+for (const [key] of MOON_EL) { DOT[key] = BODY[key].color; DOT_R[key] = BODY[key].r > 1300 ? 2 : 1.5; }
+const PLANETS = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
+const ORDER = [...PLANETS, ...MOON_EL.map(m => m[0])];
+const isMoon = k => !!BODY[k].parent;
+const RING_IN = 74000 / 60268, RING_OUT = 137300 / 60268;
+
+// JPL Keplerian elements, 1800-2050 (Standish): a (au), e, I, L, long. perihelion, long. node (deg); then rates per century
+const EL = {
+  mercury: [[0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593],
+            [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081]],
+  venus:   [[0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255],
+            [0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418]],
+  emb:     [[1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0.0],
+            [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0.0]],
+  mars:    [[1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891],
+            [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343]],
+  jupiter: [[5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909],
+            [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106]],
+  saturn:  [[9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448],
+            [-0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794]],
+  uranus:  [[19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503],
+            [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589]],
+  neptune: [[30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574],
+            [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664]],
+  pluto:   [[39.48211675, 0.24882730, 17.14001206, 238.92903833, 224.06891629, 110.30393684],
+            [-0.00031596, 0.00005170, 0.00004818, 145.20780515, -0.04062942, -0.01183482]],
+};
+function solveE(M, e) { let E = M + e * Math.sin(M); for (let i = 0; i < 6; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); return E; }
+function kepler(key, T) {
+  const [e0, r0] = EL[key];
+  const [a, e, I, L, wb, O] = e0.map((x, i) => x + r0[i] * T);
+  const w = (wb - O) * D2R, Om = O * D2R, inc = I * D2R;
+  const E = solveE(((((L - wb) % 360) + 540) % 360 - 180) * D2R, e);
+  const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(Om), sO = Math.sin(Om), cI = Math.cos(inc), sI = Math.sin(inc);
+  return [((cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp) * AU,
+          ((cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp) * AU,
+          ((sw * sI) * xp + (cw * sI) * yp) * AU];
+}
+function orbitFn(key, T) {                // the orbit as an ellipse: eccentric anomaly -> ecliptic x, y (km), for drawing
+  const [e0, r0] = EL[key];
+  const [a, e, I, , wb, O] = e0.map((x, i) => x + r0[i] * T);
+  const w = (wb - O) * D2R, Om = O * D2R, inc = I * D2R;
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(Om), sO = Math.sin(Om), cI = Math.cos(inc);
+  return E => {
+    const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    return [((cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp) * AU, ((cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp) * AU];
+  };
+}
+function strokeCurve(fn, n) {              // a closed curve fn(E), finer where it crosses the screen (long chords show as stray lines when zoomed)
+  const pad = 40, step = 2 * Math.PI / n;
+  let prev = L.toPx(fn(0));
+  ctx.beginPath(); ctx.moveTo(prev[0], prev[1]);
+  for (let i = 1; i <= n; i++) {
+    const cur = L.toPx(fn(i * step)), len = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]), sag = len * len / 8 / Math.max(1, len * n / (2 * Math.PI)) + 2;
+    const off = Math.max(prev[0], cur[0]) < -pad - sag || Math.min(prev[0], cur[0]) > W + pad + sag || Math.max(prev[1], cur[1]) < -pad - sag || Math.min(prev[1], cur[1]) > H + pad + sag;
+    if (off) ctx.moveTo(cur[0], cur[1]);
+    else if (len < 10) ctx.lineTo(cur[0], cur[1]);
+    else {
+      const m = Math.min(4000, Math.ceil(len / 6)), E0 = (i - 1) * step;
+      let q0 = prev;
+      for (let j = 1; j <= m; j++) {
+        const q = L.toPx(fn(E0 + step * j / m));
+        if (Math.abs(q[0] - W / 2) > W + 2000 && Math.abs(q0[0] - W / 2) > W + 2000 || Math.abs(q[1] - H / 2) > H + 2000 && Math.abs(q0[1] - H / 2) > H + 2000) ctx.moveTo(q[0], q[1]);
+        else ctx.lineTo(q[0], q[1]);
+        q0 = q;
+      }
+    }
+    prev = cur;
+  }
+  ctx.stroke();
+}
+// Moon about its planet (km, ecliptic J2000), from the mean elements with apsidal and nodal precession
+function moonElements(m, jd) {
+  const t = jd - 2451545;
+  const node = m.node + m.Od * t, wbar = m.node + m.w + m.wd * t;
+  const lam = m.node + m.w + m.M + 360 / m.P * t + m.LA * Math.sin(2 * Math.PI * t / m.LP + m.LF);
+  return { node, w: wbar - node, M: lam - wbar };
+}
+function orbitPoint(m, node, w, E) {
+  const xp = m.a * (Math.cos(E) - m.e), yp = m.a * Math.sqrt(1 - m.e * m.e) * Math.sin(E);
+  const r = Math.hypot(xp, yp), u = w * D2R + Math.atan2(yp, xp), O = node * D2R, i = m.i * D2R;
+  const x = r * (Math.cos(O) * Math.cos(u) - Math.sin(O) * Math.sin(u) * Math.cos(i));
+  const y = r * (Math.sin(O) * Math.cos(u) + Math.cos(O) * Math.sin(u) * Math.cos(i));
+  const z = r * Math.sin(u) * Math.sin(i);
+  const [e1, e2, p] = m.basis;
+  return [x * e1[0] + y * e2[0] + z * p[0], x * e1[1] + y * e2[1] + z * p[1], x * e1[2] + y * e2[2] + z * p[2]];
+}
+function moonOffset(key, jd) {
+  const m = BODY[key].el, q = moonElements(m, jd);
+  return orbitPoint(m, q.node, q.w, solveE((((q.M % 360) + 540) % 360 - 180) * D2R, m.e));
+}
+function moonOrbit(key, jd, n = 120) {
+  const m = BODY[key].el, q = moonElements(m, jd), pts = [];
+  for (let i = 0; i <= n; i++) pts.push(orbitPoint(m, q.node, q.w, 2 * Math.PI * i / n));
+  return pts;
+}
+// Geocentric Moon, Astronomical Almanac low-precision formulae, referred to the J2000 ecliptic (km)
+function moonGeo(T) {
+  const s = d => Math.sin(d * D2R), c = d => Math.cos(d * D2R);
+  const lam = 218.32 + 481267.881 * T + 6.29 * s(135.0 + 477198.87 * T) - 1.27 * s(259.3 - 413335.36 * T)
+    + 0.66 * s(235.7 + 890534.22 * T) + 0.21 * s(269.9 + 954397.74 * T) - 0.19 * s(357.5 + 35999.05 * T)
+    - 0.11 * s(186.5 + 966404.03 * T) - 1.397 * T;
+  const bet = 5.13 * s(93.3 + 483202.02 * T) + 0.28 * s(228.2 + 960400.89 * T) - 0.28 * s(318.3 + 6003.15 * T)
+    - 0.17 * s(217.6 - 407332.21 * T);
+  const par = 0.9508 + 0.0518 * c(135.0 + 477198.87 * T) + 0.0095 * c(259.3 - 413335.38 * T)
+    + 0.0078 * c(235.7 + 890534.22 * T) + 0.0028 * c(269.9 + 954397.70 * T);
+  const r = 6378.14 / Math.sin(par * D2R);
+  return [r * c(bet) * c(lam), r * c(bet) * s(lam), r * s(bet)];
+}
+const MU_MOON = 1 / (1 + 81.30056);
+let posJd = NaN, posCache = {};
+function position(key, jd) {
+  if (jd !== posJd) { posJd = jd; posCache = {}; }
+  if (posCache[key]) return posCache[key];
+  const T = (jd - 2451545) / 36525;
+  let p;
+  if (key === 'sun') p = [0, 0, 0];
+  else if (key === 'earth' || key === 'moon') {
+    const b = kepler('emb', T), m = moonGeo(T);
+    const e = [b[0] - MU_MOON * m[0], b[1] - MU_MOON * m[1], b[2] - MU_MOON * m[2]];
+    p = key === 'earth' ? e : [e[0] + m[0], e[1] + m[1], e[2] + m[2]];
+  } else if (isMoon(key)) {
+    const q = position(BODY[key].parent, jd), o = moonOffset(key, jd);
+    p = [q[0] + o[0], q[1] + o[1], q[2] + o[2]];
+  } else p = kepler(key, T);
+  return (posCache[key] = p);
+}
+const isEarthMoon = (a, b) => (a === 'earth' && b === 'moon') || (a === 'moon' && b === 'earth');
+const parentPair = (a, b) => BODY[a].parent === b ? a : BODY[b].parent === a ? b : null;   // the moon, if one orbits the other
+const sameSystem = (a, b) => isMoon(a) && isMoon(b) && BODY[a].parent === BODY[b].parent;
+function distance(a, b, jd) {
+  if (isEarthMoon(a, b)) { const m = moonGeo((jd - 2451545) / 36525); return Math.hypot(...m); }
+  if (parentPair(a, b)) return Math.hypot(...moonOffset(parentPair(a, b), jd));
+  if (sameSystem(a, b)) { const p = moonOffset(a, jd), q = moonOffset(b, jd); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }
+  const p = position(a, jd), q = position(b, jd);
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+const JD0 = 2433282.5, JD1 = 2470171.5;   // 1950-01-01 .. 2050-12-31 (inside the JPL elements' 1800-2050 range)
+const scanCache = new Map();
+function scan(a, b) {
+  const key = [a, b].sort().join('-');
+  if (scanCache.has(key)) return scanCache.get(key);
+  const step = sameSystem(a, b) ? Math.min(BODY[a].el.P, BODY[b].el.P) / 40 : 1;
+  let mn = Infinity, mx = -Infinity, jmn = 0, jmx = 0, sum = 0, n = 0;
+  for (let jd = JD0; jd <= JD1; jd += step) {
+    const d = distance(a, b, jd); sum += d; n++;
+    if (d < mn) { mn = d; jmn = jd; }
+    if (d > mx) { mx = d; jmx = jd; }
+  }
+  const refine = (jc, sign) => {
+    let best = jc, bd = distance(a, b, jc);
+    for (let jd = jc - 1.5 * step; jd <= jc + 1.5 * step; jd += step / 72) { const d = distance(a, b, jd); if (sign * d < sign * bd) { bd = d; best = jd; } }
+    return [bd, best];
+  };
+  [mn, jmn] = refine(jmn, 1); [mx, jmx] = refine(jmx, -1);
+  const res = { min: mn, jmin: jmn, max: mx, jmax: jmx, mean: sum / n };
+  scanCache.set(key, res);
+  return res;
+}
+const jdFromDate = d => d.getTime() / 86400000 + 2440587.5;
+const dateFromJd = jd => new Date((jd - 2440587.5) * 86400000);
+const fmtDate = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+// ---------- formatting ----------
+function fmtKm(km) {
+  if (km < 1e6) return (Math.round(km / 100) * 100).toLocaleString('en-GB') + ' km';
+  if (km < 1e9) return (km / 1e6).toPrecision(3) + ' million km';
+  return (km / 1e9).toPrecision(3) + ' billion km';
+}
+function fmtAU(km) { const au = km / AU; return au < 0.01 ? '' : (au < 10 ? au.toFixed(3) : au.toFixed(2)) + ' AU'; }
+function fmtTravel(s) {
+  if (s < 10) return s.toFixed(3) + ' seconds';
+  if (s < 60) return s.toFixed(1) + ' seconds';
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
+  return h ? `${h} h ${m} min ${sec} s` : `${m} min ${sec} s`;
+}
+function fmtClock(s, final) {
+  if (s < 60) return s.toFixed(s < 10 ? (final ? 3 : 2) : 1) + ' s';
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+  const pad = x => String(x).padStart(2, '0');
+  return h ? `${h} h ${pad(m)} min ${pad(sec)} s` : `${m} min ${pad(sec)} s`;
+}
+function speedText(v) {
+  if (v === 1) return 'Speed of light in real time';
+  if (v < 1) return `Speed of light slowed ${Math.round(1 / v)}×`;
+  return `Speed of light at ${v.toLocaleString('en-GB')}× real time`;
+}
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+const state = { mode: 'around', target: 'earth', from: 'sun', to: 'earth', dist: 'avg', date: new Date().toISOString().slice(0, 10),
+  pulse: 'ball', size: 1, speed: 1, paused: false, controls: true, bounce: false, view: '1.75', zoomMul: 1, pan: [0, 0] };
+const GROUPS = [['The Sun, planets, Moon and Pluto', PLANETS], ['Moons of Jupiter', ['io', 'europa', 'ganymede', 'callisto']],
+  ['Moons of Saturn', ['mimas', 'enceladus', 'tethys', 'dione', 'rhea', 'titan', 'iapetus']],
+  ['Moons of Uranus', ['miranda', 'ariel', 'umbriel', 'titania', 'oberon']], ['Moon of Neptune', ['triton']]];
+for (const sel of [$('from'), $('to')]) for (const [label, keys] of GROUPS) {
+  const g = document.createElement('optgroup'); g.label = label;
+  for (const k of keys) g.appendChild(new Option(BODY[k].name, k));
+  sel.appendChild(g);
+}
+$('from').value = state.from; $('to').value = state.to;
+for (const k of PLANETS) $('target').appendChild(new Option(BODY[k].name, k));
+$('target').value = state.target;
+
+// ---------- three.js ----------
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 1, 6000);
+camera.position.z = 3000;
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+const sunLight = new THREE.DirectionalLight(0xffffff, 2.6);
+scene.add(sunLight);
+const loader = new THREE.TextureLoader();
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+let dirty = true;
+function texture(file, srgb = true) {
+  const t = loader.load('textures/' + file + '?v=1', () => { dirty = true; });
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(8, maxAniso);
+  return t;
+}
+const sphereGeo = new THREE.SphereGeometry(1, 128, 64);
+const ringGeo = (() => {
+  const g = new THREE.RingGeometry(RING_IN, RING_OUT, 256, 1), pos = g.attributes.position, uv = g.attributes.uv, v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); uv.setXY(i, (v.length() - RING_IN) / (RING_OUT - RING_IN), 0.5); }
+  return g.rotateX(-Math.PI / 2);
+})();
+function radialTex(size, stops, inner = 0) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(size / 2, size / 2, inner, size / 2, size / 2, size / 2);
+  for (const [o, col] of stops) gr.addColorStop(o, col);
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const glowTex = radialTex(128, [[0, 'rgba(255,255,255,1)'], [0.18, 'rgba(255,255,255,.9)'], [0.45, 'rgba(190,215,255,.28)'], [1, 'rgba(160,200,255,0)']]);
+const sunGlowTex = radialTex(256, [[0, 'rgba(255,214,140,.55)'], [0.35, 'rgba(255,170,60,.18)'], [1, 'rgba(255,140,40,0)']], 40);
+
+const VIEW_ELEV = 12 * D2R;
+for (const k of ORDER) {
+  const b = BODY[k];
+  b.group = new THREE.Group();
+  b.frame = new THREE.Group();
+  b.frame.rotation.set(VIEW_ELEV, 0, -b.tilt * D2R, 'XYZ');
+  const mat = b.star ? new THREE.MeshBasicMaterial({ map: texture(b.tex), color: 0xffe2b0 })
+    : b.tex ? new THREE.MeshLambertMaterial({ map: texture(b.tex) }) : new THREE.MeshLambertMaterial({ color: new THREE.Color(b.color) });
+  b.mesh = new THREE.Mesh(sphereGeo, mat);
+  b.mesh.rotation.y = -Math.PI / 2 + (k === 'earth' ? -20 * D2R : 0);
+  b.frame.add(b.mesh);
+  if (b.clouds) {
+    const a = texture('earth_clouds.jpg', false);
+    const cl = new THREE.Mesh(sphereGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, alphaMap: a, transparent: true, depthWrite: false }));
+    cl.scale.setScalar(1.006); b.mesh.add(cl);
+  }
+  if (b.rings) {
+    b.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: texture('saturn_ring.png'), transparent: true, side: THREE.DoubleSide, depthWrite: false, color: 0xe8e2d6 }));
+    b.ring.renderOrder = 2; b.frame.add(b.ring);
+  }
+  if (b.star) {
+    b.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunGlowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    b.group.add(b.glow);
+  }
+  b.group.add(b.frame);
+  b.group.visible = false;
+  scene.add(b.group);
+  b.label = document.createElement('div');
+  b.label.className = 'name';
+  $('labels').appendChild(b.label);
+}
+
+// Around-Earth scene: its own Earth with the light streak on the equator
+const around = new THREE.Group();
+const aroundTilt = new THREE.Group();
+aroundTilt.rotation.x = 10 * D2R;
+const aroundBody = new THREE.Mesh(sphereGeo, BODY.earth.mesh.material);
+const aroundClouds = new THREE.Mesh(sphereGeo, BODY.earth.mesh.children[0].material);
+aroundClouds.scale.setScalar(1.006); aroundBody.add(aroundClouds);
+aroundTilt.add(aroundBody);
+const aroundRing = new THREE.Mesh(ringGeo, BODY.saturn.ring.material);
+aroundRing.renderOrder = 2; aroundTilt.add(aroundRing);
+const aroundGlow = new THREE.Sprite(BODY.sun.glow.material);
+aroundTilt.add(aroundGlow);
+const STREAK_N = 70, streak = [];
+for (let i = 0; i < STREAK_N; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  streak.push(sp); aroundTilt.add(sp);
+}
+around.add(aroundTilt);
+scene.add(around);
+
+// ---------- 2D layers ----------
+const stars = $('stars'), sctx = stars.getContext('2d');
+const fx = $('fx'), ctx = fx.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function drawStars() {
+  stars.width = W * DPR; stars.height = H * DPR;
+  sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  sctx.fillStyle = '#000'; sctx.fillRect(0, 0, W, H);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const n = Math.round(W * H / 2600);
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * W, y = rnd() * H, m = rnd();
+    sctx.fillStyle = `rgba(255,255,255,${(0.15 + 0.6 * m * m).toFixed(3)})`;
+    sctx.fillRect(x, y, m > 0.93 ? 1.6 : 1, m > 0.93 ? 1.6 : 1);
+  }
+}
+
+// ---------- dates ----------
+const DAY0 = Date.UTC(1950, 0, 1);
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const dateJd = str => jdFromDate(new Date(str + 'T00:00:00Z'));
+function setDate(str) {
+  state.date = str;
+  $('date').value = str;
+  $('year').value = Math.round((Date.parse(str + 'T00:00:00Z') - DAY0) / 86400000);
+  dirty = true;
+}
+
+// ---------- layout ----------
+const L = {};          // current geometry
+function distanceInfo() {
+  const a = state.from, b = state.to, A = BODY[a], B = BODY[b];
+  const moonOf = parentPair(a, b);
+  let d, head, when = '';
+  if (state.dist === 'date' || state.dist === 'today') {
+    const today = state.dist === 'today';
+    const date = today ? new Date() : new Date(state.date + 'T00:00:00Z');
+    d = distance(a, b, jdFromDate(date));
+    head = today ? `Distance today (${fmtDate(date)})` : 'Distance on ' + fmtDate(date);
+  } else if (isEarthMoon(a, b)) {
+    d = { avg: 384400, min: 356400, max: 406700 }[state.dist];
+    head = { avg: 'Average distance', min: 'Closest (extreme perigee)', max: 'Farthest (extreme apogee)' }[state.dist];
+  } else if (moonOf) {
+    const m = BODY[moonOf].el;
+    d = { avg: m.a, min: m.a * (1 - m.e), max: m.a * (1 + m.e) }[state.dist];
+    head = { avg: 'Average distance (semi-major axis)', min: 'Closest (periapsis)', max: 'Farthest (apoapsis)' }[state.dist];
+  } else if (state.dist === 'avg') {
+    const other = a === 'sun' ? b : b === 'sun' ? a : null;
+    if (other && !isMoon(other)) { d = EL[other === 'earth' || other === 'moon' ? 'emb' : other][0][0] * AU; head = 'Average distance (semi-major axis)'; }
+    else { d = scan(a, b).mean; head = 'Average distance, 1950–2050'; }
+  } else {
+    const s = scan(a, b);
+    d = state.dist === 'min' ? s.min : s.max;
+    head = state.dist === 'min' ? 'Closest approach, 1950–2050' : 'Farthest apart, 1950–2050';
+    when = fmtDate(dateFromJd(state.dist === 'min' ? s.jmin : s.jmax));
+  }
+  const surf = d - A.r - B.r;
+  return { d, surf, travel: surf / C, head, when };
+}
+
+function factorText(k) { return k >= 10 ? Math.round(k) : +k.toFixed(1); }
+
+function showControls() {
+  for (const el of document.querySelectorAll('[data-show]')) el.hidden = !el.dataset.show.split(' ').includes(state.mode);
+  if (state.mode === 'moon' || state.mode === 'pair') $('date').hidden = state.dist !== 'date';
+  else $('date').hidden = state.mode !== 'system';
+  $('fromLabel').textContent = state.mode === 'system' ? 'Light from' : 'From';
+}
+
+// Solar-system views: [centre body or null for the Sun, half-height of the view in km]
+const VIEWS = { '1.75': [null, 1.75 * AU], '5.6': [null, 5.6 * AU], '10.4': [null, 10.4 * AU], '20.6': [null, 20.6 * AU], '30.8': [null, 30.8 * AU],
+  pluto: [null, 0], earth: ['earth', 450000], jupiter: ['jupiter', 2.1e6], saturn: ['saturn', 1.45e6], uranus: ['uranus', 650000], neptune: ['neptune', 420000] };
+const SPEEDS = [0.1, 1, 10, 100, 1000, 10000];
+function suggestSpeed() {                  // light crosses the view in roughly 10 s
+  const [, half] = VIEWS[state.view];
+  const want = ((half || 50 * AU) / C) / 10;
+  state.speed = SPEEDS.reduce((b, v) => Math.abs(Math.log(v / want)) < Math.abs(Math.log(b / want)) ? v : b, 1);
+  $('speed').value = String(state.speed);
+}
+
+function layout() {
+  dirty = false;
+  W = window.innerWidth; H = window.innerHeight; DPR = Math.min(2, window.devicePixelRatio || 1);
+  renderer.setSize(W, H, false);
+  fx.width = W * DPR; fx.height = H * DPR;
+  camera.left = 0; camera.right = W; camera.top = 0; camera.bottom = -H; camera.updateProjectionMatrix();
+  if (stars.width !== W * DPR || stars.height !== H * DPR) drawStars();
+  document.body.className = 'mode-' + state.mode;
+  showControls();
+
+  updateRate();
+  const more = $('more'), ctl = $('controls');
+  more.hidden = !state.controls; ctl.style.top = '';
+  if (state.controls && ctl.getBoundingClientRect().left < more.getBoundingClientRect().right + 12) ctl.style.top = (more.getBoundingClientRect().bottom + 6) + 'px';
+  const ctrlBottom = state.controls ? ctl.getBoundingClientRect().bottom : 0;
+  $('caption').style.top = (ctrlBottom + (state.controls ? 12 : 16)) + 'px';
+  const capBottom = $('caption').getBoundingClientRect().bottom;
+  const footTop = H - document.querySelector('.foot').getBoundingClientRect().height - 8;
+  const bar = $('bar');
+
+  for (const k of ORDER) { BODY[k].group.visible = false; BODY[k].label.style.display = 'none'; }
+  around.visible = false;
+  canvas.style.cursor = '';
+  if (state.mode === 'around') {
+    around.visible = true;
+    bar.style.display = 'none';
+    const tb = BODY[state.target], circ = 2 * Math.PI * tb.r;
+    const R = Math.max(40, Math.min(W * (tb.rings ? 0.19 : 0.27), (footTop - capBottom) * 0.42));
+    L.R = R; L.cx = W / 2; L.cy = (capBottom + footTop) / 2 + 6; L.circ = circ; L.rKm = tb.r;
+    around.position.set(L.cx, -L.cy, 0);
+    aroundBody.material = tb.mesh.material;
+    aroundBody.rotation.y = -Math.PI / 2 + (state.target === 'earth' ? -20 * D2R : 0);   // Earth: Africa faces the viewer, as in the original animation
+    aroundBody.scale.set(R, R * (1 - tb.f), R);
+    aroundClouds.visible = !!tb.clouds;
+    aroundRing.visible = !!tb.rings; aroundRing.scale.setScalar(R);
+    aroundGlow.visible = !!tb.star; aroundGlow.scale.setScalar(R * 3.2);
+    sunLight.position.set(-0.35, 0.35, 1);
+    const whose = tb.star ? 'the Sun’s' : `${tb.name}’s`, tLap = circ / C;
+    $('title').textContent = 'Speed of Light';
+    $('sub').textContent = tLap <= 1 ? `${(1 / tLap).toFixed(2)} trips around ${whose} equator every second` : `Once around ${whose} equator in ${fmtTravel(tLap)}`;
+    $('travel').textContent = `${circ < 1e6 ? Math.round(circ).toLocaleString('en-GB') + ' km' : fmtKm(circ)} in ${tLap < 10 ? tLap.toFixed(4) + ' seconds' : fmtTravel(tLap)}`;
+    $('note').innerHTML = `${tb.star ? 'Sun' : tb.name} and light path to scale`;
+  } else if (state.mode === 'system') {
+    canvas.style.cursor = 'grab';
+    layoutSystem(W < 700 ? capBottom : ctrlBottom, footTop);   // narrow screens: map below the caption
+  } else {
+    const info = distanceInfo(); Object.assign(L, info);
+    const A = BODY[state.from], B = BODY[state.to];
+    const k = state.size, cap = 0.16 * info.d;
+    const kA = A.star ? 1 : Math.max(1, Math.min(k, cap / A.r)), kB = B.star ? 1 : Math.max(1, Math.min(k, cap / B.r));   // the Sun stays true size
+    const m = Math.max(40, W * 0.05);
+    const top = capBottom + 16, bottom = footTop - 70;
+    let s = (info.d + A.r * kA + B.r * kB) / (W - 2 * m);                   // km per pixel
+    s = Math.max(s, (2 * Math.max(A.r * kA, B.r * kB)) / Math.max(60, (bottom - top) * 0.62));
+    const span = (info.d + A.r * kA + B.r * kB) / s;
+    const xA = (W - span) / 2 + A.r * kA / s, xB = xA + info.d / s;
+    const rA = A.r * kA / s, rB = B.r * kB / s, rMax = Math.max(rA, rB, 4);
+    const y = Math.max(top + rMax, Math.min(top + (bottom - top) * 0.36, bottom - rMax - 40));
+    Object.assign(L, { s, xA, xB, y, rA, rB, kA, kB });
+    const light = state.from === 'sun' ? -1 : state.to === 'sun' ? 1 : -0.6;
+    sunLight.position.set(light, 0.15, state.from === 'sun' || state.to === 'sun' ? 0.25 : 1);
+    const fs = Math.max(14, Math.min(24, W * 0.0125));
+    for (const [key, x, r] of [[state.from, xA, rA], [state.to, xB, rB]]) {
+      const b = BODY[key];
+      b.group.visible = r >= 2.5;            // smaller than that: drawn as a coloured dot
+      b.group.position.set(x, -y, 0);
+      b.mesh.scale.set(r, r * (1 - b.f), r);
+      if (b.ring) b.ring.scale.setScalar(r);
+      if (b.glow) b.glow.scale.setScalar(r * 3.2);
+      b.label.style.display = '';
+      b.label.style.fontSize = fs + 'px';
+      b.label.style.top = (y + Math.max(r * (b.ring ? 0.75 : 1), 3) + 10) + 'px';
+      const truePx = b.r / s;
+      b.label.innerHTML = b.name + (r < 1.5 ? `<small>true size ${2 * truePx < 0.1 ? '&lt; 0.1' : (2 * truePx).toFixed(1)} px</small>` : '');
+      const hw = b.label.offsetWidth / 2;
+      b.label.style.left = Math.min(W - 8 - hw, Math.max(8 + hw, x)) + 'px';
+    }
+    const barY = y + Math.max(rA * (A.ring ? 0.75 : 1), rB * (B.ring ? 0.75 : 1), 3) + fs * 1.9 + 18;
+    bar.style.display = '';
+    bar.style.textAlign = 'center'; bar.style.whiteSpace = '';
+    bar.style.left = xA + 'px'; bar.style.top = barY + 'px'; bar.style.width = (xB - xA) + 'px';
+    $('barText').innerHTML = `${info.head}<br>${fmtKm(info.d)}${fmtAU(info.d) ? ` <small>(${fmtAU(info.d)})</small>` : ''}`
+      + (info.when ? `<br><small>${info.when}</small>` : '');
+    $('title').textContent = state.mode === 'moon' ? 'Earth and Moon' : `${A.name} to ${B.name}`;
+    const enl = [];
+    if (kA > 1.01 || kB > 1.01) {
+      if (Math.abs(kA - kB) < 0.01) enl.push(`bodies ×${factorText(kA)}`);
+      else { if (kA > 1.01) enl.push(`${A.name} ×${factorText(kA)}`); if (kB > 1.01) enl.push(`${B.name} ×${factorText(kB)}`); }
+      if (A.star || B.star) enl.push('Sun true size');
+    }
+    $('sub').textContent = enl.length ? `— distances to scale; ${enl.join(', ')} —` : '— to scale —';
+    $('travel').textContent = `Surface to surface in ${fmtTravel(info.travel)}` + (state.bounce ? `; there and back in ${fmtTravel(2 * info.travel)}` : '');
+    $('note').innerHTML = enl.length ? `Distances to scale<br>${enl.join(', ').replace(/^./, c => c.toUpperCase())}` : 'Sizes and distances to scale';
+  }
+  updateRate();
+  restart();
+}
+function updateRate() {
+  $('rate').textContent = speedText(state.speed);
+  const v = state.speed;
+  $('badge').hidden = v === 1;
+  $('badgeBig').textContent = v > 1 ? `×${v.toLocaleString('en-GB')}` : `1/${Math.round(1 / v)}`;
+  $('badgeSmall').textContent = v > 1 ? 'speed-up' : 'slow motion';
+}
+
+// ---------- solar system (top-down) ----------
+const SYS_FS = () => Math.max(12, Math.min(18, W * 0.0105));
+const SYS_FONT = () => `${SYS_FS()}px "Gill Sans", "Gill Sans MT", Calibri, "Segoe UI", sans-serif`;
+const dotPx = k => Math.max(DOT_R[k], BODY[k].r * L.k);
+function viewCentre(jd) {
+  const track = VIEWS[state.view][0], c = track ? position(track, jd) : [0, 0];
+  return [c[0] + state.pan[0], c[1] + state.pan[1]];
+}
+function setView(jd) {                     // px-per-km and centre for this frame
+  L.k = L.baseK * state.zoomMul;
+  L.centre = viewCentre(jd);
+  L.toPx = p => [L.cx + (p[0] - L.centre[0]) * L.k, L.cy - (p[1] - L.centre[1]) * L.k];   // seen from ecliptic north
+}
+function scaleBar() {
+  const wantKm = Math.min(W, L.bottom - L.top) * 0.2 / L.k;
+  const nice = [1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6].map(v => [v, fmtKm(v)])
+    .concat([0.1, 0.2, 0.5, 1, 2, 5, 10, 20].map(v => [v * AU, `${v} AU`]));
+  const [n, nTxt] = nice.reduce((b, v) => Math.abs(Math.log(v[0] / wantKm)) < Math.abs(Math.log(b[0] / wantKm)) ? v : b);
+  $('bar').style.width = (n * L.k) + 'px';
+  $('barText').innerHTML = `${nTxt}${n >= 0.1 * AU ? ` <small>(${fmtKm(n)})</small>` : ''}<br><small>light takes ${fmtTravel(n / C)}</small>`;
+}
+function layoutSystem(top, footTop) {
+  const src = state.from, bottom = footTop - 4;
+  L.top = top + 8; L.bottom = bottom;
+  L.jd0 = dateJd(state.date);
+  const T = (L.jd0 - 2451545) / 36525;
+  let [, half] = VIEWS[state.view];
+  if (state.view === 'pluto') half = Math.hypot(...position('pluto', L.jd0)) * 1.08;
+  L.cx = W / 2; L.cy = (L.top + bottom) / 2;
+  L.baseK = Math.min(W / 2 - 16, (bottom - L.top) / 2) / half;
+  L.orbitFns = ['mercury', 'venus', 'emb', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'].map(k => orbitFn(k, T));
+  L.moonOrbitsKm = MOON_EL.map(([k]) => [k, moonOrbit(k, L.jd0)]);
+  L.moonOrbitsKm.push(['moon', Array.from({ length: 121 }, (_, i) => [384400 * Math.cos(i * Math.PI / 60), 384400 * Math.sin(i * Math.PI / 60), 0])]);
+  L.emitKm = position(src, L.jd0);
+  setView(L.jd0);
+  const bar = $('bar');
+  bar.style.display = '';
+  bar.style.left = (W * 0.022) + 'px'; bar.style.top = (footTop - 62) + 'px';
+  bar.style.textAlign = 'left'; bar.style.whiteSpace = 'nowrap';
+  scaleBar();
+  const S = BODY[src];
+  $('title').textContent = src === 'sun' ? 'Light from the Sun' : `Light from ${S.name}`;
+  $('sub').textContent = `${fmtDate(new Date(state.date + 'T00:00:00Z'))} · seen from above`;
+  $('travel').textContent = 'Each body lights up as the light reaches it';
+  $('note').innerHTML = 'Positions and orbits to scale; small bodies as dots<br><small>Scroll or pinch to zoom · drag to pan · double-click to reset</small>';
+}
+function placeSysLabels(jd) {
+  ctx.font = SYS_FONT();
+  const fs = SYS_FS(), placed = [];
+  const P = {}; for (const k of ORDER) P[k] = L.toPx(position(k, jd));
+  const sepFromParent = k => isMoon(k) ? Math.hypot(P[k][0] - P[BODY[k].parent][0], P[k][1] - P[BODY[k].parent][1])
+    : k === 'moon' ? Math.hypot(P.moon[0] - P.earth[0], P.moon[1] - P.earth[1]) : Infinity;
+  const obstacles = ORDER.filter(k => sepFromParent(k) > 6).map(k => [k, P[k], dotPx(k)]);
+  L.labels = {};
+  for (const k of [...ORDER.filter(k => !isMoon(k) && k !== 'moon'), 'moon', ...ORDER.filter(isMoon)]) {
+    const p = P[k];
+    if (sepFromParent(k) < 16 || p[0] < -40 || p[0] > W + 40 || p[1] < L.top - 40 || p[1] > L.bottom + 40) continue;
+    const w = Math.max(ctx.measureText(BODY[k].name.toUpperCase()).width * 0.86, ctx.measureText('00 min 00 s').width), h = fs * 2.3, r = dotPx(k) + 4;
+    const cands = [[r + 2, -fs * 0.9], [-r - 2 - w, -fs * 0.9], [-w / 2, -r - h], [-w / 2, r + 2], [r * 0.7, -h - r * 0.7], [-r * 0.7 - w, -h - r * 0.7], [r * 0.7, r * 0.7], [-r * 0.7 - w, r * 0.7]];
+    let best = null, bestScore = Infinity;
+    for (const [dx, dy] of cands) {
+      const box = { x: p[0] + dx, y: p[1] + dy, w, h };
+      let score = 0;
+      for (const q of placed) score += Math.max(0, Math.min(box.x + w, q.x + q.w) - Math.max(box.x, q.x)) * Math.max(0, Math.min(box.y + h, q.y + q.h) - Math.max(box.y, q.y));
+      for (const [k2, d, rr] of obstacles) if (k2 !== k) { const cx = Math.max(box.x, Math.min(d[0], box.x + w)), cy = Math.max(box.y, Math.min(d[1], box.y + h)); if (Math.hypot(cx - d[0], cy - d[1]) < rr + 3) score += 400; }
+      if (box.x < 4 || box.x + w > W - 4 || box.y < L.top || box.y + h > L.bottom) score += 5000;
+      if (score < bestScore) { bestScore = score; best = [dx, dy]; }
+      if (score === 0) break;
+    }
+    if (bestScore > 0 && k !== state.from && k !== 'sun') continue;      // too crowded at this zoom: dot only
+    L.labels[k] = best; placed.push({ x: p[0] + best[0], y: p[1] + best[1], w, h });
+  }
+  L.labelsAt = performance.now();
+}
+
+function drawSystem(dtReal) {
+  const jd = L.jd0 + sim.t / 86400, src = state.from, S = BODY[src];
+  setView(jd);
+  if (!L.labels || (L.relabel && performance.now() - L.labelsAt > 120)) { L.relabel = false; placeSysLabels(jd); }
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,.13)';
+  for (const fn of L.orbitFns) strokeCurve(fn, 240);
+  ctx.strokeStyle = 'rgba(255,255,255,.10)';
+  for (const [k, pts] of L.moonOrbitsKm) {
+    const par = position(k === 'moon' ? 'earth' : BODY[k].parent, jd);
+    if (Math.hypot(pts[0][0], pts[0][1]) * L.k < 6) continue;
+    ctx.beginPath(); pts.forEach((p, i) => { const [x, y] = L.toPx([par[0] + p[0], par[1] + p[1]]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+  }
+  // the light sphere, centred where the source was when it shone
+  const rKm = S.r + C * sim.t, rPx = rKm * L.k, e = L.toPx(L.emitKm);
+  const front = () => {                  // the light front; huge circles as a polyline over the part near the screen (canvas arcs lose precision)
+    ctx.beginPath();
+    if (rPx < 2e4) { ctx.arc(e[0], e[1], rPx, 0, 2 * Math.PI); return; }
+    const half = Math.hypot(W, H) / 2, a0 = Math.atan2(H / 2 - e[1], W / 2 - e[0]);
+    const span = Math.min(Math.PI, 1.2 * Math.asin(Math.min(1, half * 1.5 / rPx)) + 0.001);
+    for (let i = 0; i <= 160; i++) { const a = a0 - span + 2 * span * i / 160; ctx.lineTo(e[0] + rPx * Math.cos(a), e[1] + rPx * Math.sin(a)); }
+  };
+  if (rPx > 0.5 && rPx < 1e9) {
+    if (rPx < 2e4) {
+      const g = ctx.createRadialGradient(e[0], e[1], Math.max(0, rPx * 0.75), e[0], e[1], rPx);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.07)');
+      ctx.fillStyle = g; front(); ctx.fill();
+    } else {                             // inside a huge sphere the glow is flat across the screen
+      const d = Math.hypot(W / 2 - e[0], H / 2 - e[1]) || 1e-9, toward = [(e[0] - W / 2) / d, (e[1] - H / 2) / d], far = 3 * Math.hypot(W, H);
+      front();                           // the arc runs anticlockwise, so close it via the far side towards the source
+      ctx.lineTo(W / 2 + (toward[0] + toward[1]) * far, H / 2 + (toward[1] - toward[0]) * far);
+      ctx.lineTo(W / 2 + (toward[0] - toward[1]) * far, H / 2 + (toward[1] + toward[0]) * far);
+      ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
+    }
+    ctx.save(); ctx.lineWidth = 1.8; ctx.shadowColor = 'rgba(190,215,255,.95)'; ctx.shadowBlur = 12; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    front(); ctx.stroke(); ctx.restore();
+  }
+  ctx.font = SYS_FONT(); ctx.fontVariantCaps = 'small-caps'; ctx.textBaseline = 'top';
+  const fs = SYS_FS();
+  for (const k of ORDER) {
+    const B = BODY[k], pk = position(k, jd), p = L.toPx(pk), r = dotPx(k);
+    if (k !== src && !sim.hits[k]) {
+      const d = Math.hypot(pk[0] - L.emitKm[0], pk[1] - L.emitKm[1], pk[2] - L.emitKm[2]) - S.r - B.r;
+      if (C * sim.t >= d) sim.hits[k] = { t: d / C, flash: 1 };
+    }
+    if (p[0] < -r - 30 || p[0] > W + r + 30 || p[1] < -r - 30 || p[1] > H + r + 30) continue;
+    const hit = sim.hits[k];
+    if (hit && hit.flash > 0) { drawFlash(p[0], p[1], r + 2, hit.flash); hit.flash = Math.max(0, hit.flash - dtReal / 1.2); }
+    if (k === 'sun') {
+      const gr = Math.max(22, r * 1.6), g = ctx.createRadialGradient(p[0], p[1], r * 0.8, p[0], p[1], gr);
+      g.addColorStop(0, 'rgba(255,220,150,.75)'); g.addColorStop(1, 'rgba(255,170,60,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], gr, 0, 2 * Math.PI); ctx.fill();
+    }
+    if (k === 'saturn' && r > 2.5) drawSaturnRings(pk, 'back');
+    ctx.fillStyle = DOT[k]; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 2 * Math.PI); ctx.fill();
+    if (k === 'saturn' && r > 2.5) drawSaturnRings(pk, 'front');
+    const off = L.labels[k];
+    if (!off) continue;
+    ctx.fillStyle = k === src ? '#ffe9a8' : '#eef1f4';
+    ctx.fillText(B.name, p[0] + off[0], p[1] + off[1]);
+    if (hit) { ctx.fillStyle = '#ffd666'; ctx.fillText(fmtClock(hit.t, true), p[0] + off[0], p[1] + off[1] + fs * 1.1); }
+  }
+  ctx.fontVariantCaps = 'normal';
+  L.reachPx = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - e[0], y - e[1])));
+  return rPx;
+}
+function drawSaturnRings(c, half) {      // the ring plane seen from above: the half nearer the viewer (+z) is drawn over the planet
+  const [e1, e2] = SATURN_RING_BASIS, path = (R, a0, a1) => {
+    const pts = [];
+    for (let i = 0; i <= 64; i++) { const t = a0 + (a1 - a0) * i / 64; pts.push(L.toPx([c[0] + R * (Math.cos(t) * e1[0] + Math.sin(t) * e2[0]), c[1] + R * (Math.cos(t) * e1[1] + Math.sin(t) * e2[1])])); }
+    return pts;
+  };
+  const zAt = t => Math.cos(t) * e1[2] + Math.sin(t) * e2[2];
+  const t0 = Math.atan2(-e1[2], e2[2]);          // where the ring crosses z = 0
+  const [a0, a1] = (zAt(t0 + Math.PI / 2) > 0) === (half === 'front') ? [t0, t0 + Math.PI] : [t0 + Math.PI, t0 + 2 * Math.PI];
+  const outer = path(136775, a0, a1), inner = path(74658, a1, a0);
+  ctx.fillStyle = 'rgba(214,200,170,.55)';
+  ctx.beginPath(); [...outer, ...inner].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill();
+}
+
+// ---------- animation ----------
+const sim = { t: 0, hold: 0, flashA: 0, flashB: 0, done: false, hitB: false, hits: {} };
+function restart() {
+  Object.assign(sim, { t: 0, hold: 0, flashA: 0, flashB: 0, done: false, hitB: false, hits: {} });
+  $('clock').classList.remove('done');
+  if (state.mode === 'system' && L.baseK) {        // skip the empty stretch before the light reaches the view
+    setView(L.jd0);
+    const halfDiag = Math.hypot(W, H) / 2 / L.k, d = Math.hypot(L.emitKm[0] - L.centre[0], L.emitKm[1] - L.centre[1]);
+    sim.t = Math.max(0, (d - halfDiag * 1.05 - BODY[state.from].r) / C);
+    L.labels = null;
+  }
+}
+
+function drawBall(x, y) {
+  const len = 9, g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.85)');
+  g.addColorStop(0.65, 'rgba(200,220,255,.25)'); g.addColorStop(1, 'rgba(200,220,255,0)');
+  ctx.save(); ctx.translate(x, y); ctx.scale(2.4, 0.85);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, len, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
+}
+function drawRing(x, y, r, warm, a) {
+  ctx.save(); ctx.lineWidth = 1.6; ctx.shadowColor = 'rgba(190,215,255,.9)'; ctx.shadowBlur = 10;
+  ctx.strokeStyle = warm ? `rgba(255,228,160,${a})` : `rgba(255,255,255,${a})`;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.stroke(); ctx.restore();
+}
+function drawFlash(x, y, r, a) {
+  const R = Math.max(16, r * 1.9), g = ctx.createRadialGradient(x, y, Math.max(0, r * 0.6), x, y, R);
+  g.addColorStop(0, `rgba(255,250,230,${0.75 * a})`); g.addColorStop(1, 'rgba(255,250,230,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, 2 * Math.PI); ctx.fill();
+}
+function drawDots() {                      // bodies under 2.5 px: a plain coloured dot, no marker
+  for (const [key, x, r] of [[state.from, L.xA, L.rA], [state.to, L.xB, L.rB]]) {
+    if (r >= 2.5) continue;
+    ctx.fillStyle = DOT[key]; ctx.beginPath(); ctx.arc(x, L.y, Math.max(1.6, r), 0, 2 * Math.PI); ctx.fill();
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+  if (dirty) layout();
+  const dt = state.paused ? 0 : dtReal * state.speed;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const clock = $('clock');
+
+  if (state.mode === 'around') {
+    sim.t += dt;
+    const ang = (C * sim.t) / L.rKm;                        // radians travelled along the equator
+    const step = state.paused ? 0.35 : (C * dtReal * state.speed) / L.rKm;
+    const tail = Math.min(5.8, Math.max(0.35, step * 1.25));
+    const R = L.R * 1.012;
+    for (let i = 0; i < STREAK_N; i++) {
+      const f = i / (STREAK_N - 1), a = ang - tail * f;
+      const sp = streak[i];
+      sp.position.set(R * Math.sin(a), 0, R * Math.cos(a));
+      const size = (i === 0 ? 26 : 16 * (1 - 0.55 * f)) * Math.max(0.6, L.R / 260);
+      sp.scale.set(size, size * 0.8, 1);
+      sp.material.opacity = Math.pow(1 - f, 1.6) * (i === 0 ? 1 : 0.55);
+    }
+    const laps = Math.floor((C * sim.t) / L.circ);
+    clock.textContent = `${fmtClock(sim.t)} · ${laps} ${laps === 1 ? 'lap' : 'laps'}`;
+  } else if (state.mode === 'system') {
+    if (sim.done) { sim.hold += state.paused ? 0 : dtReal; if (sim.hold > 2.5) restart(); }
+    else sim.t += dt;
+    const rPx = drawSystem(dtReal);
+    if (!sim.done && rPx > L.reachPx) { sim.done = true; clock.classList.add('done'); }
+    clock.textContent = fmtClock(sim.t);
+  } else {
+    // one pulse at a time: out to B, back to A if bouncing, a pause, then the next
+    const A = BODY[state.from], B = BODY[state.to], tr = L.travel, back = state.bounce;
+    const px = km => km / L.s;
+    const total = back ? 2 * tr : tr;
+    if (sim.done) {
+      sim.hold += state.paused ? 0 : dtReal;
+      if (state.pulse === 'rings') sim.t += dt;               // let the rings run on while we wait
+      if (sim.hold > 1.6) restart();
+    } else {
+      sim.t += dt;
+      if (!sim.hitB && sim.t >= tr) { sim.hitB = true; sim.flashB = 1; }
+      if (sim.t >= total) { sim.done = true; if (back) sim.flashA = 1; clock.classList.add('done'); }
+    }
+    if (state.pulse === 'ball') {
+      if (!sim.done) {
+        const along = sim.t <= tr ? sim.t : 2 * tr - sim.t;   // seconds of travel from A's surface
+        drawBall(L.xA + px(A.r + C * along), L.y);
+      }
+    } else {
+      const fade = sim.done ? Math.max(0, 1 - sim.hold / 1.6) : 1;
+      drawRing(L.xA, L.y, px(A.r + C * sim.t), false, (sim.hitB ? 0.55 : 0.9) * fade);
+      if (back && sim.t > tr) drawRing(L.xB, L.y, px(B.r + C * (sim.t - tr)), true, (sim.done ? 0.5 : 0.85) * fade);
+    }
+    clock.textContent = sim.done ? (back ? `${fmtClock(total, true)} there and back` : `${fmtClock(tr, true)} — arrived`)
+      : (back && sim.hitB ? `${fmtClock(sim.t)} · reached ${B.name} at ${fmtClock(tr, true)}` : fmtClock(sim.t));
+    if (sim.flashB > 0) { drawFlash(L.xB, L.y, L.rB, sim.flashB); sim.flashB = Math.max(0, sim.flashB - dtReal / 0.8); }
+    if (sim.flashA > 0) { drawFlash(L.xA, L.y, L.rA, sim.flashA); sim.flashA = Math.max(0, sim.flashA - dtReal / 0.8); }
+    drawDots();
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ---------- zoom and pan (solar-system view) ----------
+function zoomAt(mx, my, factor) {
+  const k0 = L.baseK * state.zoomMul;
+  const mul = Math.min(Math.max(state.zoomMul * factor, 0.25), (Math.min(W, H) / 2 / 3000) / L.baseK);   // down to ~3000 km across half the view
+  const k1 = L.baseK * mul;
+  // keep the point under the cursor fixed
+  state.pan = [state.pan[0] + (mx - L.cx) / k0 - (mx - L.cx) / k1, state.pan[1] - (my - L.cy) / k0 + (my - L.cy) / k1];
+  state.zoomMul = mul; L.k = k1;
+  L.relabel = true; scaleBar();
+}
+const onMap = e => state.mode === 'system' && (e.target === canvas || e.target === fx || e.target === document.body);
+window.addEventListener('wheel', e => {
+  if (!onMap(e)) return;
+  e.preventDefault();
+  const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+  zoomAt(e.clientX, e.clientY, Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0015)));   // ctrlKey: trackpad pinch
+}, { passive: false });
+const pointers = new Map();
+let pinch0 = null;
+canvas.addEventListener('pointerdown', e => {
+  if (state.mode !== 'system') return;
+  canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); canvas.style.cursor = 'grabbing';
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  const [x0, y0] = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 1) {
+    const k = L.baseK * state.zoomMul;
+    state.pan = [state.pan[0] - (e.clientX - x0) / k, state.pan[1] + (e.clientY - y0) / k];
+    L.relabel = true;
+  } else if (pointers.size === 2 && pinch0) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pinch0); pinch0 = d;
+  }
+});
+const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; if (state.mode === 'system') canvas.style.cursor = 'grab'; };
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('dblclick', () => { if (state.mode === 'system') { state.zoomMul = 1; state.pan = [0, 0]; L.k = L.baseK; L.relabel = true; scaleBar(); } });
+canvas.style.touchAction = 'none';
+
+// ---------- controls ----------
+function press(attr, value) {
+  for (const b of document.querySelectorAll(`[${attr}]`)) b.setAttribute('aria-pressed', String(b.getAttribute(attr) === value));
+}
+for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => {
+  const was = state.mode;
+  state.mode = b.dataset.mode; press('data-mode', state.mode);
+  if (state.mode === 'moon') { state.from = 'earth'; state.to = 'moon'; state.bounce = true; }
+  else if (state.mode === 'pair') { if (isEarthMoon(state.from, state.to)) { state.from = 'sun'; state.to = 'earth'; } if (was === 'moon') state.bounce = false; }
+  if (state.mode === 'system' && was !== 'system') suggestSpeed();
+  if (state.mode !== 'system' && was === 'system') { state.speed = 1; $('speed').value = '1'; }
+  $('bounce').checked = state.bounce;
+  $('from').value = state.from; $('to').value = state.to;
+  dirty = true;
+});
+for (const b of document.querySelectorAll('[data-pulse]')) b.addEventListener('click', () => {
+  state.pulse = b.dataset.pulse; press('data-pulse', state.pulse); restart();
+});
+function setPair(from, to) {
+  if (from === to) { const others = ORDER.filter(k => k !== from); to = others.includes(state.from) ? state.from : others[0]; }
+  state.from = from; state.to = to; $('from').value = from; $('to').value = to; dirty = true;
+}
+$('from').addEventListener('change', e => { if (state.mode === 'system') { state.from = e.target.value; dirty = true; } else setPair(e.target.value, state.to); });
+$('to').addEventListener('change', e => { const t = e.target.value; if (t === state.from) setPair(state.to, t); else setPair(state.from, t); });
+$('swap').addEventListener('click', () => setPair(state.to, state.from));
+$('target').addEventListener('change', e => { state.target = e.target.value; dirty = true; });
+$('dist').addEventListener('change', e => { state.dist = e.target.value; dirty = true; });
+$('date').addEventListener('change', e => { if (e.target.value && e.target.value >= '1950-01-01' && e.target.value <= '2050-12-31') setDate(e.target.value); });
+$('year').addEventListener('input', e => setDate(new Date(DAY0 + e.target.value * 86400000).toISOString().slice(0, 10)));
+$('today').addEventListener('click', () => setDate(todayStr()));
+$('zoom').addEventListener('change', e => { state.view = e.target.value; state.zoomMul = 1; state.pan = [0, 0]; suggestSpeed(); dirty = true; });
+$('bounce').addEventListener('change', e => { state.bounce = e.target.checked; dirty = true; });
+$('size').addEventListener('change', e => { state.size = +e.target.value; dirty = true; });
+$('speed').addEventListener('change', e => { state.speed = +e.target.value; updateRate(); dirty = true; });
+$('pause').addEventListener('click', togglePause);
+$('restart').addEventListener('click', restart);
+function togglePause() {
+  state.paused = !state.paused;
+  $('pause').textContent = state.paused ? '▶' : '❚❚';
+  $('pause').setAttribute('aria-label', state.paused ? 'Play' : 'Pause');
+}
+function setControls(on) { state.controls = on; $('controls').hidden = !on; $('show').hidden = on; dirty = true; }
+$('hide').addEventListener('click', () => setControls(false));
+$('show').addEventListener('click', () => setControls(true));
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('select, input, dialog')) return;
+  if (e.key === 'h' || e.key === 'H') setControls(!state.controls);
+  else if (e.key === ' ') { e.preventDefault(); togglePause(); }
+});
+$('sourcesBtn').addEventListener('click', () => $('sources').showModal());
+window.addEventListener('resize', () => { dirty = true; });
+new ResizeObserver(() => { dirty = true; }).observe($('controls'));
+
+setDate(todayStr());
+window.__light = { distance, scan, position, moonOffset, state, BODY, L, sim, zoomAt };
+requestAnimationFrame(frame);

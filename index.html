@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Light Speed, to Scale</title>
+  <meta name="description" content="The speed of light in real time and to scale: around Earth, from Earth to the Moon, and between any two bodies in the solar system.">
+  <link rel="stylesheet" href="style.css?v=5">
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <canvas id="scene" role="img" aria-label="A pulse of light travelling at its true speed, to scale"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+
+  <header class="caption" id="caption" aria-live="off">
+    <h1 id="title">Speed of Light</h1>
+    <p class="sub" id="sub"></p>
+    <p class="line" id="rate"></p>
+    <p class="small" id="travel"></p>
+    <p class="clock" id="clock"></p>
+    <p class="badge" id="badge" hidden><b id="badgeBig"></b> <span id="badgeSmall"></span></p>
+  </header>
+
+  <div class="bar" id="bar" aria-hidden="true">
+    <div class="bar-line" id="barLine"><i></i><i></i></div>
+    <p id="barText"></p>
+  </div>
+
+  <footer class="foot">
+    <div class="credit" id="credit">
+      James O'Donoghue · <span>Imagery: NASA / JPL · maps via Solar System Scope</span>
+      <button type="button" id="sourcesBtn">Sources</button>
+    </div>
+    <div class="note" id="note"></div>
+  </footer>
+
+  <a class="more-anim" id="more" href="https://odonoghuespace.github.io/interactive-tools/">← More animations</a>
+  <div class="controls" id="controls">
+    <div class="seg" role="group" aria-label="Demonstration">
+      <button type="button" data-mode="around" aria-pressed="true">Around</button>
+      <button type="button" data-mode="moon" aria-pressed="false">Earth ⇄ Moon</button>
+      <button type="button" data-mode="pair" aria-pressed="false">Any two</button>
+      <button type="button" data-mode="system" aria-pressed="false">Solar system</button>
+    </div>
+    <span class="sep" data-show="around moon pair system" aria-hidden="true"></span>
+    <label class="pick" data-show="around">Body <select id="target" aria-label="Light goes around"></select></label>
+    <label class="pick" data-show="pair system"><span id="fromLabel">From</span> <select id="from" aria-label="Light leaves"></select></label>
+    <button type="button" data-show="pair" id="swap" title="Swap" aria-label="Swap the two bodies">⇄</button>
+    <label class="pick" data-show="pair">To <select id="to" aria-label="Light arrives at"></select></label>
+    <label class="pick" data-show="moon pair">Distance
+      <select id="dist" aria-label="Distance">
+        <option value="avg">Average</option>
+        <option value="min">Closest</option>
+        <option value="max">Farthest</option>
+        <option value="today">Today</option>
+        <option value="date">On date</option>
+      </select>
+    </label>
+    <button type="button" id="today" data-show="system" title="Planet positions today">Today</button>
+    <input type="range" id="year" data-show="system" min="0" max="36889" step="1" aria-label="Date, 1950 to 2050">
+    <input type="date" id="date" data-show="system" min="1950-01-01" max="2050-12-31" aria-label="Date">
+    <label class="pick" data-show="system">View
+      <select id="zoom" aria-label="How much of the solar system to show">
+        <option value="1.75">To Mars</option>
+        <option value="5.6">To Jupiter</option>
+        <option value="10.4">To Saturn</option>
+        <option value="20.6">To Uranus</option>
+        <option value="30.8">To Neptune</option>
+        <option value="pluto">To Pluto</option>
+        <optgroup label="Around a planet">
+          <option value="earth">Earth and Moon</option>
+          <option value="jupiter">Jupiter’s moons</option>
+          <option value="saturn">Saturn’s moons</option>
+          <option value="uranus">Uranus’s moons</option>
+          <option value="neptune">Neptune and Triton</option>
+        </optgroup>
+      </select>
+    </label>
+    <span class="sep" data-show="moon pair" aria-hidden="true"></span>
+    <div class="seg" data-show="moon pair" role="group" aria-label="Light shown as">
+      <button type="button" data-pulse="ball" aria-pressed="true">Ball</button>
+      <button type="button" data-pulse="rings" aria-pressed="false">Rings</button>
+    </div>
+    <label class="check" data-show="moon pair"><input type="checkbox" id="bounce"> Bounce back</label>
+    <label class="pick" data-show="moon pair">Size
+      <select id="size" aria-label="Body sizes">
+        <option value="1">True</option>
+        <option value="10">×10</option>
+        <option value="50">×50</option>
+      </select>
+    </label>
+    <span class="sep" aria-hidden="true"></span>
+    <label class="pick">Speed
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.01">1/100</option>
+        <option value="0.1">1/10</option>
+        <option value="1" selected>Real time</option>
+        <option value="10">10×</option>
+        <option value="100">100×</option>
+        <option value="1000">1000×</option>
+        <option value="10000">10,000×</option>
+      </select>
+    </label>
+    <button type="button" id="pause" aria-label="Pause">❚❚</button>
+    <button type="button" id="restart" title="Send a new pulse" aria-label="Restart">↺</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" id="hide" title="Hide controls (H)">Hide</button>
+  </div>
+  <button type="button" id="show" hidden title="Show controls (H)">Controls</button>
+
+  <dialog id="sources">
+    <h2>Sources and method</h2>
+    <h3>Light and sizes</h3>
+    <ul>
+      <li>Speed of light in vacuum: 299,792.458 km/s (exact, SI).</li>
+      <li>Travel times are surface to surface. Distances on the bar are centre to centre.</li>
+      <li>Equatorial radii and flattening from the NASA Planetary Fact Sheets (Sun 695,700 km, IAU 2015 nominal). Light around a body follows its equator (Earth 40,075 km).</li>
+      <li>Distances are always to scale. Bodies are true size unless “Size” says otherwise (the Sun always stays true size); enlarged bodies are capped so they never fill the gap, and the factor used is shown on screen. Bodies smaller than a pixel are drawn as a dot.</li>
+      <li>Solar system view: positions and orbits to scale, seen from above the ecliptic (north up, planets orbit anticlockwise); bodies are dots. The light sphere spreads from where the source was when it emitted, and each body lights up when the sphere reaches it in 3D while the planets keep moving.</li>
+      <li>Light is sent one pulse at a time: out, back again if bouncing, a short pause, then the next.</li>
+      <li>Bounce back: light reflected straight back, as in lunar laser ranging (about 2.5 s for the round trip).</li>
+    </ul>
+    <h3>Distances</h3>
+    <ul>
+      <li>Planet and Pluto positions: JPL Keplerian elements (Standish, “Approximate Positions of the Planets”), used here for 1950–2050; distances good to about 0.1%. Earth is placed from the Earth–Moon barycentre.</li>
+      <li>Moon position: <em>Astronomical Almanac</em> low-precision formulae (good to a few hundred km).</li>
+      <li>Moons of Jupiter, Saturn, Uranus and Neptune: precessing mean orbits fitted to JPL Horizons positions over 1950–2050 (starting from the JPL Planetary Satellite Mean Elements), with Mimas’s and Tethys’s 71-year resonance libration. Within 0.5° of Horizons for most moons, 1–3° for Europa, Mimas and Miranda. These moons are drawn in plain colour (no surface maps).</li>
+      <li>Average: semi-major axis for the Sun and any body, 384,400 km for Earth–Moon, otherwise the time-average over 1950–2050. Closest and farthest: the extremes over 1950–2050, with the date; Earth–Moon uses the extreme perigee and apogee (356,400 and 406,700 km).</li>
+    </ul>
+    <h3>Maps</h3>
+    <ul>
+      <li>Sun, Moon, Mercury, Venus (cloud tops), Earth and its clouds, Mars, Jupiter, Saturn and rings, Uranus, Neptune: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0), based on NASA mission data.</li>
+      <li>Pluto: New Horizons global map (PIA11707), NASA/JHUAPL/SwRI.</li>
+    </ul>
+    <p>Based on James O'Donoghue's animations <em>Speed of light around Earth</em>, <em>Speed of light from Earth to Moon</em> and <em>Light speed is fast, but slow</em>. Rendering: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT).</p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <script type="module" src="app.js?v=7"></script>
+</body>
+</html>
