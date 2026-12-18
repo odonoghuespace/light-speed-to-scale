@@ -8,7 +8,7 @@ An interactive version of James O'Donoghue's animations *Speed of light around E
 
 ## Modes
 
-- **Around:** light running round the equator of the Sun, any planet, the Moon or Pluto (Earth: 7.48 laps a second), with the body's diameter marked underneath.
+- **Around:** light running round the equator of the Sun, any planet, the Moon or Pluto (Earth: 7.48 laps a second), with the body's name above it and its diameter marked underneath. When the light laps a small body about once a frame it is drawn as a continuous ring, so it never appears to run backwards.
 - **Earth ⇄ Moon:** one pulse out to the Moon and, with *Bounce back*, back again (2.51 s for the round trip), then a pause before the next.
 - **Any two:** any pair from the Sun, the planets, the Moon, Pluto and 16 moons of Jupiter, Saturn, Uranus and Neptune. Distance: average, closest or farthest over 1950–2050 (with the date), today, or any date. Light as a ball or as rings; sizes true, ×10 or ×50 (the Sun stays true size). *All moons of Jupiter / Saturn / Uranus* lines the planet and its moons up to scale and times the light reaching each one.
 - **Solar system:** real positions on any date 1950–2050, seen from above, from the inner planets out to Pluto, or around Earth, Jupiter, Saturn, Uranus or Neptune with their moons. Each body shows the time the light took to reach it. Scroll or pinch to zoom, drag to pan, double-click to reset.
@@ -22,7 +22,7 @@ An interactive version of James O'Donoghue's animations *Speed of light around E
 - Moons of the giant planets: precessing mean orbits fitted to JPL Horizons positions over 1950–2050 (starting from the JPL Planetary Satellite Mean Elements), including Mimas's and Tethys's 71-year resonance libration. Within 0.5° of Horizons for most moons and 1–3° for Europa, Mimas and Miranda.
 - Radii and flattening: NASA Planetary Fact Sheets; Sun 695,700 km (IAU 2015).
 - Surface maps: Sun, Moon, Mercury, Venus (cloud tops), Earth and its clouds, Mars, Jupiter, Saturn and rings, Uranus, Neptune from [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0, based on NASA mission data); Pluto from the New Horizons global map (PIA11707), NASA/JHUAPL/SwRI. The giant planets' moons are drawn in plain colour.
-- Milky Way background: [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) (NASA Goddard Scientific Visualization Studio / Ernie Wright), reprojected around the galactic core and dimmed for display.
+- Milky Way background: [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) (NASA Goddard Scientific Visualization Studio / Ernie Wright), reprojected around the galactic core with ecliptic north up (so the band crosses at its true ~60° to the planets' plane) and dimmed for display.
 
 Rendering uses [three.js](https://threejs.org) (MIT).
 

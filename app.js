@@ -55,6 +55,8 @@ for (const [key, name, parent, r, a, e, w, M, i, node, P, wd, Od, ra, dec, color
 const SATURN_RING_BASIS = poleBasis(40.589, 83.537);
 const DOT = { sun: '#ffd27a', mercury: '#bdbdbd', venus: '#f2d29b', earth: '#5f9dff', moon: '#d8d8d8', mars: '#e2583c',
   jupiter: '#e0b98f', saturn: '#e8d6a8', uranus: '#9fdbe6', neptune: '#5b8cff', pluto: '#e0c2b4' };
+const NAME_COL = { sun: '#ffc85a', mercury: '#d4d4d4', venus: '#f0a43a', earth: '#93bf6a', moon: '#cfcfcf', mars: '#e2583c',
+  jupiter: '#dcae86', saturn: '#dccaa0', uranus: '#86cbd8', neptune: '#4a86e8', pluto: '#dcb4aa' };   // label colours of the planet animations
 const DOT_R = { sun: 6, mercury: 2.4, venus: 3, earth: 3.2, moon: 1.6, mars: 2.8, jupiter: 4.6, saturn: 4.2, uranus: 3.6, neptune: 3.6, pluto: 2.2 };
 for (const [key] of MOON_EL) { DOT[key] = BODY[key].color; DOT_R[key] = BODY[key].r > 1300 ? 2 : 1.5; }
 const PLANETS = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
@@ -346,11 +348,14 @@ const aroundRing = new THREE.Mesh(ringGeo, BODY.saturn.ring.material);
 aroundRing.renderOrder = 2; aroundTilt.add(aroundRing);
 const aroundGlow = new THREE.Sprite(BODY.sun.glow.material);
 aroundTilt.add(aroundGlow);
-const STREAK_N = 70, streak = [];
-for (let i = 0; i < STREAK_N; i++) {
+const STREAK_N = 70, RING_N = 360, streak = [];   // a streak, or a whole ring when the light laps the body in about a frame
+for (let i = 0; i < RING_N; i++) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   streak.push(sp); aroundTilt.add(sp);
 }
+const lightRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0042, 8, 512),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+lightRing.rotation.x = Math.PI / 2; lightRing.visible = false; aroundTilt.add(lightRing);
 around.add(aroundTilt);
 scene.add(around);
 
@@ -358,16 +363,17 @@ scene.add(around);
 const stars = $('stars'), sctx = stars.getContext('2d');
 const fx = $('fx'), ctx = fx.getContext('2d');
 let W = 0, H = 0, DPR = 1;
-// Milky Way: NASA SVS Deep Star Maps 2020, stereographic view centred on the galactic core, dimmed as in Solar System Explorer
+// Milky Way: NASA SVS Deep Star Maps 2020, stereographic view centred on the galactic core with ecliptic north up
+// (the planets' plane is horizontal here, so the band crosses at its true ~60 deg), dimmed as in Solar System Explorer
 const milkyWay = new Image();
 milkyWay.onload = () => { stars.width = 0; dirty = true; };
-milkyWay.src = 'textures/milky_way.webp?v=1';
+milkyWay.src = 'textures/milky_way.webp?v=2';
 function drawStars() {
   stars.width = W * DPR; stars.height = H * DPR;
   sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   sctx.fillStyle = '#000'; sctx.fillRect(0, 0, W, H);
   if (milkyWay.naturalWidth) {            // the core sits low and to the right, the band crossing behind the middle
-    const px = W * (W >= H ? 0.74 : 0.72), py = H * (W >= H ? 0.70 : 0.72), half = milkyWay.naturalWidth / 2;
+    const px = W * (W >= H ? 0.78 : 0.72), py = H * (W >= H ? 0.72 : 0.74), half = milkyWay.naturalWidth / 2;
     const k = 1.04 * Math.max(px, W - px, py, H - py) / half;
     sctx.drawImage(milkyWay, px - half * k, py - half * k, 2 * half * k, 2 * half * k);
     return;
@@ -437,6 +443,7 @@ function showControls() {
 // Solar-system views: [centre body or null for the Sun, half-height of the view in km]
 const VIEWS = { '1.75': [null, 1.75 * AU], '5.6': [null, 5.6 * AU], '10.4': [null, 10.4 * AU], '20.6': [null, 20.6 * AU], '30.8': [null, 30.8 * AU],
   pluto: [null, 0], earth: ['earth', 450000], jupiter: ['jupiter', 2.1e6], saturn: ['saturn', 1.45e6], uranus: ['uranus', 650000], neptune: ['neptune', 420000] };
+
 const SPEEDS = [0.1, 1, 10, 100, 1000, 10000];
 function suggestSpeed() {                  // light crosses the view in roughly 10 s
   const [, half] = VIEWS[state.view];
@@ -467,15 +474,19 @@ function layout() {
 
   for (const k of ORDER) { BODY[k].group.visible = false; BODY[k].label.style.display = 'none'; }
   if (!(state.mode === 'pair' && lineupOf(state.to))) L.lineup = null;
-  around.visible = false;
+  around.visible = false; $('aroundName').hidden = true;
   canvas.style.cursor = '';
   if (state.mode === 'around') {
     around.visible = true;
     bar.style.display = 'none';
     const tb = BODY[state.target], circ = 2 * Math.PI * tb.r;
-    const dimFs = Math.max(13, parseFloat(getComputedStyle($('travel')).fontSize) * 1.3), reserve = dimFs * 1.3 + 34, span = footTop - capBottom - reserve;
+    const nm = $('aroundName');
+    nm.hidden = false; nm.textContent = tb.name; nm.style.color = NAME_COL[state.target];
+    const nameH = nm.offsetHeight + 14;
+    const dimFs = Math.max(13, parseFloat(getComputedStyle($('travel')).fontSize) * 1.3), reserve = dimFs * 1.3 + 34, span = footTop - capBottom - reserve - nameH;
     const R = Math.max(40, Math.min(W * (tb.rings ? 0.19 : 0.27), span * 0.43));
-    L.R = R; L.cx = W / 2; L.cy = capBottom + span / 2 + 6; L.circ = circ; L.rKm = tb.r; L.dimFs = dimFs;
+    L.R = R; L.cx = W / 2; L.cy = capBottom + nameH + span / 2 + 6; L.circ = circ; L.rKm = tb.r; L.dimFs = dimFs;
+    nm.style.left = L.cx + 'px'; nm.style.top = (L.cy - R * (tb.star ? 1.08 : 1) - nameH) + 'px';
     around.position.set(L.cx, -L.cy, 0);
     aroundBody.material = tb.mesh.material;
     aroundBody.rotation.y = -Math.PI / 2 + (state.target === 'earth' ? -20 * D2R : 0);   // Earth: Africa faces the viewer, as in the original animation
@@ -857,15 +868,20 @@ function frame(now) {
     sim.t += dt;
     const ang = (C * sim.t) / L.rKm;                        // radians travelled along the equator
     const step = state.paused ? 0.35 : (C * dtReal * state.speed) / L.rKm;
-    const tail = Math.min(5.8, Math.max(0.35, step * 1.25));
-    const R = L.R * 1.012;
-    for (let i = 0; i < STREAK_N; i++) {
-      const f = i / (STREAK_N - 1), a = ang - tail * f;
+    // More than ~2.5 rad per frame and a moving streak strobes (it seems to crawl backwards, like a wagon wheel):
+    // the light then covers the whole equator within a frame, so draw it as a continuous ring.
+    const full = step > 2.5, tail = Math.min(2.5, Math.max(0.35, step * 1.25)), n = full ? RING_N : STREAK_N;
+    const R = L.R * 1.012, sc = Math.max(0.6, L.R / 260);
+    lightRing.visible = full; lightRing.scale.setScalar(R);
+    for (let i = 0; i < RING_N; i++) {
       const sp = streak[i];
+      sp.visible = i < n;
+      if (!sp.visible) continue;
+      const f = i / (n - 1), a = full ? ang + 2 * Math.PI * i / n : ang - tail * f;
       sp.position.set(R * Math.sin(a), 0, R * Math.cos(a));
-      const size = (i === 0 ? 26 : 16 * (1 - 0.55 * f)) * Math.max(0.6, L.R / 260);
+      const size = full ? 22 * sc : (i === 0 ? 26 : 16 * (1 - 0.55 * f)) * sc;
       sp.scale.set(size, size * 0.8, 1);
-      sp.material.opacity = Math.pow(1 - f, 1.6) * (i === 0 ? 1 : 0.55);
+      sp.material.opacity = full ? 0.09 : Math.pow(1 - f, 1.6) * (i === 0 ? 1 : 0.55);
     }
     drawDiameter();
     const laps = Math.floor((C * sim.t) / L.circ);

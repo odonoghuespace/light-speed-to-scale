@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Light Speed, to Scale</title>
   <meta name="description" content="The speed of light in real time and to scale: around Earth, from Earth to the Moon, and between any two bodies in the solar system.">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <canvas id="stars" aria-hidden="true"></canvas>
   <canvas id="fx" aria-hidden="true"></canvas>
   <canvas id="scene" role="img" aria-label="A pulse of light travelling at its true speed, to scale"></canvas>
-  <div id="labels" aria-hidden="true"></div>
+  <div id="labels" aria-hidden="true"><div class="name" id="aroundName" hidden></div></div>
 
   <header class="caption" id="caption" aria-live="off">
     <h1 id="title">Speed of Light</h1>
@@ -139,6 +139,6 @@
     <form method="dialog"><button>Close</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>
