@@ -471,6 +471,7 @@ function layout() {
   const capBottom = $('caption').getBoundingClientRect().bottom;
   const footTop = H - document.querySelector('.foot').getBoundingClientRect().height - 8;
   const bar = $('bar');
+  $('barLine').style.display = ''; bar.style.maxWidth = '';
 
   for (const k of ORDER) { BODY[k].group.visible = false; BODY[k].label.style.display = 'none'; }
   if (!(state.mode === 'pair' && lineupOf(state.to))) L.lineup = null;
@@ -485,7 +486,7 @@ function layout() {
     const nameH = nm.offsetHeight + 14;
     const dimFs = Math.max(13, parseFloat(getComputedStyle($('travel')).fontSize) * 1.3), reserve = dimFs * 1.3 + 34, span = footTop - capBottom - reserve - nameH;
     const R = Math.max(40, Math.min(W * (tb.rings ? 0.19 : 0.27), span * 0.43));
-    L.R = R; L.cx = W / 2; L.cy = capBottom + nameH + span / 2 + 6; L.circ = circ; L.rKm = tb.r; L.dimFs = dimFs;
+    L.R = R; L.cx = W / 2; L.cy = capBottom + nameH + span / 2 + 6; L.circ = circ; L.rKm = tb.r; L.dimFs = dimFs; L.stepAvg = null;
     nm.style.left = L.cx + 'px'; nm.style.top = (L.cy - R * (tb.star ? 1.08 : 1) - nameH) + 'px';
     around.position.set(L.cx, -L.cy, 0);
     aroundBody.material = tb.mesh.material;
@@ -510,19 +511,30 @@ function layout() {
     const A = BODY[state.from], B = BODY[state.to];
     const k = state.size, cap = 0.16 * info.d;
     const kA = A.star ? 1 : Math.max(1, Math.min(k, cap / A.r)), kB = B.star ? 1 : Math.max(1, Math.min(k, cap / B.r));   // the Sun stays true size
-    const m = Math.max(40, W * 0.05);
-    const top = capBottom + 16, bottom = footTop - 70;
-    let s = (info.d + A.r * kA + B.r * kB) / (W - 2 * m);                   // km per pixel
-    s = Math.max(s, (2 * Math.max(A.r * kA, B.r * kB)) / Math.max(60, (bottom - top) * 0.62));
-    const span = (info.d + A.r * kA + B.r * kB) / s;
-    const xA = (W - span) / 2 + A.r * kA / s, xB = xA + info.d / s;
-    const rA = A.r * kA / s, rB = B.r * kB / s, rMax = Math.max(rA, rB, 4);
-    const y = Math.max(top + rMax, Math.min(top + (bottom - top) * 0.36, bottom - rMax - 40));
-    Object.assign(L, { s, xA, xB, y, rA, rB, kA, kB });
+    const portrait = isPortrait();
+    let s, pA, pB, u, ax;
+    if (portrait) {                          // tall screens: corner to corner on the diagonal, so the full width is used
+      ax = diagAxis(capBottom, footTop); u = ax.u;
+      s = (info.d + 1.45 * (A.r * kA + B.r * kB)) / ax.len;
+      s = Math.max(s, Math.max(A.r * kA, B.r * kB) / (W * 0.18));
+      const along = info.d / s + 1.45 * (A.r * kA + B.r * kB) / s, a0 = (ax.len - along) / 2 + 1.45 * A.r * kA / s;
+      pA = [ax.x0 + u[0] * a0, ax.y0 + u[1] * a0]; pB = [pA[0] + u[0] * info.d / s, pA[1] + u[1] * info.d / s];
+    } else {
+      const m = Math.max(40, W * 0.05);
+      const top = capBottom + 16, bottom = footTop - 70;
+      s = (info.d + A.r * kA + B.r * kB) / (W - 2 * m);                   // km per pixel
+      s = Math.max(s, (2 * Math.max(A.r * kA, B.r * kB)) / Math.max(60, (bottom - top) * 0.62));
+      const span = (info.d + A.r * kA + B.r * kB) / s, xA = (W - span) / 2 + A.r * kA / s;
+      const rMax = Math.max(A.r * kA / s, B.r * kB / s, 4);
+      const y = Math.max(top + rMax, Math.min(top + (bottom - top) * 0.36, bottom - rMax - 40));
+      pA = [xA, y]; pB = [xA + info.d / s, y]; u = [1, 0];
+    }
+    const rA = A.r * kA / s, rB = B.r * kB / s;
+    Object.assign(L, { s, pA, pB, u, rA, rB, kA, kB });
     const light = state.from === 'sun' ? -1 : state.to === 'sun' ? 1 : -0.6;
     sunLight.position.set(light, 0.15, state.from === 'sun' || state.to === 'sun' ? 0.25 : 1);
-    const fs = Math.max(14, Math.min(24, W * 0.0125));
-    for (const [key, x, r] of [[state.from, xA, rA], [state.to, xB, rB]]) {
+    const fs = portrait ? Math.max(15, Math.min(24, W * 0.034)) : Math.max(14, Math.min(24, W * 0.0125));
+    for (const [key, [x, y], r, end] of [[state.from, pA, rA, 0], [state.to, pB, rB, 1]]) {
       const b = BODY[key];
       b.group.visible = r >= 2.5;            // smaller than that: drawn as a coloured dot
       b.group.position.set(x, -y, 0);
@@ -531,18 +543,27 @@ function layout() {
       if (b.glow) b.glow.scale.setScalar(r * 3.2);
       b.label.style.display = '';
       b.label.style.fontSize = fs + 'px';
-      b.label.style.top = (y + Math.max(r * (b.ring ? 0.75 : 1), 3) + 10) + 'px';
       const truePx = b.r / s;
       b.label.innerHTML = b.name + (r < 1.5 ? `<small>true size ${2 * truePx < 0.1 ? '&lt; 0.1' : (2 * truePx).toFixed(1)} px</small>` : '');
       const hw = b.label.offsetWidth / 2;
-      b.label.style.left = Math.min(W - 8 - hw, Math.max(8 + hw, x)) + 'px';
+      if (portrait) {                        // beside the body, on the open side of the diagonal (first to the right, second to the left)
+        const gap = Math.max(r * (b.ring ? 2.35 : 1), 3) + 12;
+        b.label.style.top = (y - fs * 0.62) + 'px';
+        b.label.style.left = Math.min(W - 6 - hw, Math.max(6 + hw, end ? x - gap - hw : x + gap + hw)) + 'px';
+      } else {
+        b.label.style.top = (y + Math.max(r * (b.ring ? 0.75 : 1), 3) + 10) + 'px';
+        b.label.style.left = Math.min(W - 8 - hw, Math.max(8 + hw, x)) + 'px';
+      }
     }
-    const barY = y + Math.max(rA * (A.ring ? 0.75 : 1), rB * (B.ring ? 0.75 : 1), 3) + fs * 1.9 + 18;
     bar.style.display = '';
     bar.style.textAlign = 'center'; bar.style.whiteSpace = '';
-    bar.style.left = xA + 'px'; bar.style.top = barY + 'px'; bar.style.width = (xB - xA) + 'px';
     $('barText').innerHTML = `${info.head}<br>${fmtKm(info.d)}${fmtAU(info.d) ? ` <small>(${fmtAU(info.d)})</small>` : ''}`
       + (info.when ? `<br><small>${info.when}</small>` : '');
+    if (portrait) placeDiagText(ax);
+    else {
+      const barY = pA[1] + Math.max(rA * (A.ring ? 0.75 : 1), rB * (B.ring ? 0.75 : 1), 3) + fs * 1.9 + 18;
+      bar.style.left = pA[0] + 'px'; bar.style.top = barY + 'px'; bar.style.width = (pB[0] - pA[0]) + 'px';
+    }
     $('title').textContent = state.mode === 'moon' ? 'Earth and Moon' : `${A.name} to ${B.name}`;
     const enl = [];
     if (kA > 1.01 || kB > 1.01) {
@@ -556,6 +577,20 @@ function layout() {
   }
   updateRate();
   restart();
+}
+// tall screens (phones upright, vertical video): pairs and line-ups run corner to corner
+const isPortrait = () => H > W * 1.2;
+function diagAxis(capBottom, footTop) {
+  const m = Math.max(14, W * 0.035), x0 = m, x1 = W - m, y0 = capBottom + 22, y1 = footTop - 28;
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  return { x0, y0, x1, y1, len, u: [(x1 - x0) / len, (y1 - y0) / len] };
+}
+function placeDiagText(ax) {               // the distance text, without its line, in the open corner below the diagonal
+  const bar = $('bar');
+  $('barLine').style.display = 'none'; bar.style.width = 'max-content'; bar.style.maxWidth = (W * 0.6) + 'px';
+  const w = bar.offsetWidth, h = bar.offsetHeight;
+  const cx = ax.x0 + (ax.x1 - ax.x0) * 0.3, cy = ax.y0 + (ax.y1 - ax.y0) * 0.72;
+  bar.style.left = Math.max(6, cx - w / 2) + 'px'; bar.style.top = (cy - h / 2) + 'px';
 }
 function updateRate() {
   $('rate').textContent = speedText(state.speed);
@@ -581,6 +616,8 @@ function layoutLineup(pk, capBottom, footTop) {
   for (let i = 1; i < moons.length; i++) gap = Math.min(gap, moons[i].d - moons[i - 1].d);
   const rMoon = Math.max(...moons.map(m => BODY[m.k].r));
   const kM = Math.max(1, Math.min(state.size, 0.3 * gap / rMoon));
+  if (isPortrait()) { layoutLineupDiag(P, moons, far, kM, capBottom, footTop); }
+  else {
   const m = Math.max(40, W * 0.05), top = capBottom + 16, bottom = footTop - 70;
   let s = (far.d + P.r + BODY[far.k].r * kM) / (W - 2 * m);
   s = Math.max(s, 2 * P.r / Math.max(60, (bottom - top) * 0.5));
@@ -617,32 +654,79 @@ function layoutLineup(pk, capBottom, footTop) {
   const barY = rowTop + rows.length * rowH + 14;
   bar.style.display = ''; bar.style.textAlign = 'center'; bar.style.whiteSpace = '';
   bar.style.left = xP + 'px'; bar.style.top = barY + 'px'; bar.style.width = (farItem.x - xP) + 'px';
-  const head = { avg: 'Average distances (semi-major axes)', min: 'Closest approach (periapsis)', max: 'Farthest (apoapsis)',
+  }
+  const head ={ avg: 'Average distances (semi-major axes)', min: 'Closest approach (periapsis)', max: 'Farthest (apoapsis)',
     today: `Distances today (${fmtDate(date)})`, date: `Distances on ${fmtDate(date)}` }[state.dist];
   $('barText').innerHTML = `${head}<br>${P.name} to ${BODY[far.k].name}: ${fmtKm(far.d)}`;
   $('title').textContent = `Moons of ${P.name}`;
   $('sub').textContent = kM > 1.01 ? `— distances to scale; moons ×${factorText(kM)} —` : '— to scale —';
   $('travel').textContent = `Light from ${P.name} reaches ${BODY[far.k].name} in ${fmtTravel(far.t)}`;
   $('note').innerHTML = kM > 1.01 ? `Distances to scale<br>Moons ×${factorText(kM)}` : 'Sizes and distances to scale';
+  if (L.lineup.diag) placeDiagText(L.lineup.ax);
+}
+function layoutLineupDiag(P, moons, far, kM, capBottom, footTop) {   // tall screens: planet top left, moons down the diagonal
+  const ax = diagAxis(capBottom, footTop), u = ax.u, Rf = P.ring ? 2.35 : 1;      // Saturn: room for the rings
+  let s = (far.d + 1.45 * (P.r * Rf + BODY[far.k].r * kM)) / ax.len;
+  s = Math.max(s, P.r * Rf / (W * 0.16));
+  const a0 = 1.45 * P.r * Rf / s, xP = ax.x0 + u[0] * a0, y = ax.y0 + u[1] * a0, rP = P.r / s, RP = rP * Rf;
+  const fs = Math.max(14, Math.min(18, W * 0.032)), lh = fs * 2.3;
+  ctx.font = `${fs}px "Gill Sans", "Gill Sans MT", Calibri, "Segoe UI", sans-serif`;
+  const tw = ctx.measureText('00.000 s').width;
+  const items = moons.map(mo => {
+    const B = BODY[mo.k], d = mo.d / s;
+    return { ...mo, x: xP + u[0] * d, y: y + u[1] * d, r: B.r * kM / s, w: Math.max(ctx.measureText(B.name.toUpperCase()).width * 0.9, tw) };
+  });
+  // labels beside the diagonal: on its right while there is room, then on its left; pushed down so they never overlap
+  const clear = Math.max(4, ...items.map(i => i.r)) * 1.4 + 12, diagX = yy => xP + (yy - y) * u[0] / u[1];
+  const plabel = { lx: xP + RP + 12, ly: y - fs * 0.6, side: 'right' };
+  let nextR = plabel.ly + lh, nextL = -Infinity;
+  for (const it of items) {
+    let ly = Math.max(it.y - fs * 0.6, nextR), lx = Math.max(it.x + it.r + 12, diagX(ly + lh) + clear);
+    if (ly < y + RP + 4) lx = Math.max(lx, xP + RP + 12);
+    if (lx + it.w <= W - 6) { Object.assign(it, { lx, ly, side: 'right' }); nextR = ly + lh; continue; }
+    ly = Math.max(it.y - fs * 0.6, nextL);
+    const rx = Math.min(it.x - it.r - 12, diagX(ly) - clear);
+    Object.assign(it, { lx: Math.max(6, rx - it.w), ly, side: 'left' }); nextL = ly + lh;
+  }
+  L.lineup = { P, xP, y, rP, items, far: items[items.length - 1], fs, s, kM, diag: true, u, ax, plabel };
+  L.s = s;
+  sunLight.position.set(-0.6, 0.15, 1);
+  P.group.visible = true; P.group.position.set(xP, -y, 0);
+  P.mesh.scale.set(rP, rP * (1 - P.f), rP);
+  if (P.ring) P.ring.scale.setScalar(rP);
+  for (const it of items) { const B = BODY[it.k]; B.group.visible = it.r >= 2.5; B.group.position.set(it.x, -it.y, 0); B.mesh.scale.setScalar(it.r); }
+  const bar = $('bar'); bar.style.display = ''; bar.style.textAlign = 'center'; bar.style.whiteSpace = '';
 }
 function drawLineup(dtReal) {
   const g = L.lineup, P = g.P, fs = g.fs;
   for (const it of g.items) if (!sim.hits[it.k] && sim.t >= it.t) sim.hits[it.k] = { t: it.t, flash: 1 };
-  if (state.pulse === 'ball') { if (!sim.done) drawBall(g.xP + (P.r + C * sim.t) / g.s, g.y); }
-  else drawRing(g.xP, g.y, (P.r + C * sim.t) / g.s, false, 0.9 * (sim.done ? Math.max(0, 1 - sim.hold / 1.6) : 1));
+  const [ux, uy] = g.u || [1, 0], along = (P.r + C * sim.t) / g.s;
+  if (state.pulse === 'ball') { if (!sim.done) drawBall(g.xP + ux * along, g.y + uy * along, Math.atan2(uy, ux)); }
+  else drawRing(g.xP, g.y, along, false, 0.9 * (sim.done ? Math.max(0, 1 - sim.hold / 1.6) : 1));
   ctx.save();
   ctx.font = `${fs}px "Gill Sans", "Gill Sans MT", Calibri, "Segoe UI", sans-serif`; ctx.fontVariantCaps = 'small-caps'; ctx.textBaseline = 'top';
-  ctx.fillStyle = '#eef1f4'; ctx.fillText(P.name, g.plabel.left, g.rowTop + g.plabel.row * g.rowH);
+  ctx.fillStyle = '#eef1f4';
+  if (g.diag) ctx.fillText(P.name, g.plabel.lx, g.plabel.ly);
+  else ctx.fillText(P.name, g.plabel.left, g.rowTop + g.plabel.row * g.rowH);
   for (const it of g.items) {
-    const hit = sim.hits[it.k], ly = g.rowTop + it.row * g.rowH;
-    if (hit && hit.flash > 0) { drawFlash(it.x, g.y, it.r + 2, hit.flash); hit.flash = Math.max(0, hit.flash - dtReal / 1.2); }
-    if (it.r < 2.5) { ctx.fillStyle = DOT[it.k]; ctx.beginPath(); ctx.arc(it.x, g.y, Math.max(1.6, it.r), 0, 2 * Math.PI); ctx.fill(); }
+    const hit = sim.hits[it.k], iy = g.diag ? it.y : g.y;
+    if (hit && hit.flash > 0) { drawFlash(it.x, iy, it.r + 2, hit.flash); hit.flash = Math.max(0, hit.flash - dtReal / 1.2); }
+    if (it.r < 2.5) { ctx.fillStyle = DOT[it.k]; ctx.beginPath(); ctx.arc(it.x, iy, Math.max(1.6, it.r), 0, 2 * Math.PI); ctx.fill(); }
     ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(it.x, g.y + Math.max(it.r, 2) + 3); ctx.lineTo(it.x, ly - 3); ctx.stroke();
-    ctx.fillStyle = '#eef1f4'; ctx.textAlign = 'center';
-    const cx = it.left + it.w / 2;
-    ctx.fillText(BODY[it.k].name, cx, ly);
-    if (hit) { ctx.fillStyle = '#ffd666'; ctx.fillText(fmtClock(hit.t, true), cx, ly + fs * 1.1); }
+    let tx, ly;
+    if (g.diag) {                            // a leader from the body's edge to the side of its label
+      const right = it.side === 'right', ex = right ? it.lx - 4 : it.lx + it.w + 4, ey = it.ly + fs * 0.55;
+      const d = Math.hypot(ex - it.x, ey - iy) || 1, r0 = Math.max(it.r, 2) + 3;
+      if (d > r0 + 6) { ctx.beginPath(); ctx.moveTo(it.x + (ex - it.x) / d * r0, iy + (ey - iy) / d * r0); ctx.lineTo(ex, ey); ctx.stroke(); }
+      ctx.textAlign = right ? 'left' : 'right'; tx = right ? it.lx : it.lx + it.w; ly = it.ly;
+    } else {
+      ly = g.rowTop + it.row * g.rowH;
+      ctx.beginPath(); ctx.moveTo(it.x, iy + Math.max(it.r, 2) + 3); ctx.lineTo(it.x, ly - 3); ctx.stroke();
+      ctx.textAlign = 'center'; tx = it.left + it.w / 2;
+    }
+    ctx.fillStyle = '#eef1f4';
+    ctx.fillText(BODY[it.k].name, tx, ly);
+    if (hit) { ctx.fillStyle = '#ffd666'; ctx.fillText(fmtClock(hit.t, true), tx, ly + fs * 1.1); }
     ctx.textAlign = 'left';
   }
   ctx.restore();
@@ -664,7 +748,7 @@ function setView(jd) {                     // px-per-km and centre for this fram
 function scaleBar() {
   const wantKm = Math.min(W, L.bottom - L.top) * 0.2 / L.k;
   const nice = [1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6].map(v => [v, fmtKm(v)])
-    .concat([0.1, 0.2, 0.5, 1, 2, 5, 10, 20].map(v => [v * AU, `${v} AU`]));
+    .concat([0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].map(v => [v * AU, `${v} AU`]));
   const [n, nTxt] = nice.reduce((b, v) => Math.abs(Math.log(v[0] / wantKm)) < Math.abs(Math.log(b[0] / wantKm)) ? v : b);
   $('bar').style.width = (n * L.k) + 'px';
   $('barText').innerHTML = `${nTxt}${n >= 0.1 * AU ? ` <small>(${fmtKm(n)})</small>` : ''}<br><small>light takes ${fmtTravel(n / C)}</small>`;
@@ -815,11 +899,11 @@ function restart() {
   }
 }
 
-function drawBall(x, y) {
+function drawBall(x, y, ang = 0) {          // stretched along its direction of travel
   const len = 9, g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.85)');
   g.addColorStop(0.65, 'rgba(200,220,255,.25)'); g.addColorStop(1, 'rgba(200,220,255,0)');
-  ctx.save(); ctx.translate(x, y); ctx.scale(2.4, 0.85);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(2.4, 0.85);
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, len, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
 }
 function drawRing(x, y, r, warm, a) {
@@ -849,9 +933,9 @@ function drawDiameter() {                 // <-- diameter --> under the body in 
   ctx.restore();
 }
 function drawDots() {                      // bodies under 2.5 px: a plain coloured dot, no marker
-  for (const [key, x, r] of [[state.from, L.xA, L.rA], [state.to, L.xB, L.rB]]) {
+  for (const [key, p, r] of [[state.from, L.pA, L.rA], [state.to, L.pB, L.rB]]) {
     if (r >= 2.5) continue;
-    ctx.fillStyle = DOT[key]; ctx.beginPath(); ctx.arc(x, L.y, Math.max(1.6, r), 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = DOT[key]; ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(1.6, r), 0, 2 * Math.PI); ctx.fill();
   }
 }
 
@@ -868,10 +952,15 @@ function frame(now) {
     sim.t += dt;
     const ang = (C * sim.t) / L.rKm;                        // radians travelled along the equator
     const step = state.paused ? 0.35 : (C * dtReal * state.speed) / L.rKm;
-    // More than ~2.5 rad per frame and a moving streak strobes (it seems to crawl backwards, like a wagon wheel):
-    // the light then covers the whole equator within a frame, so draw it as a continuous ring.
-    const full = step > 2.5, R = L.R * 1.012, sc = Math.max(0.6, L.R / 260);
-    const hv = 36 * sim.t;                     // shown heads: ~5.7 laps/s, so the light reads as racing forward
+    // Wagon-wheel rule: the eye pairs each frame's marks with the nearest ones in the frame before, so a repeating pattern
+    // that moves more than half its spacing per frame seems to run backwards. Keep every move under a quarter of the spacing:
+    // one streak while the light moves under a quarter lap per frame; faster than that, several comets, each moving at most
+    // a quarter of the gap between them per frame (whatever the frame rate, and through a dropped frame).
+    L.stepAvg = L.stepAvg == null ? step : L.stepAvg + 0.15 * (step - L.stepAvg);   // smoothed: one slow frame does not switch modes
+    const full = L.stepAvg > Math.PI / 2, R = L.R * 1.012, sc = Math.max(0.6, L.R / 260);
+    const nC = L.rKm < 3000 ? 4 : 3;
+    L.hv = (L.hv || 0) + Math.min(36 * dt, Math.PI / (2 * nC));   // ~5.7 laps/s, capped at a quarter of the comet gap per frame
+    const hv = L.hv;
     lightRing.visible = full; lightRing.scale.setScalar(R); lightRing.material.opacity = 0.35;
     const put = (sp, a, size, op) => { sp.visible = true; sp.position.set(R * Math.sin(a), 0, R * Math.cos(a)); sp.scale.set(size, size * 0.8, 1); sp.material.opacity = op; };
     for (const sp of streak) sp.visible = false;
@@ -881,7 +970,7 @@ function frame(now) {
     } else {
       // The light laps the body about once a frame or more, so any single streak strobes (it seems to crawl backwards).
       // Show the whole equator lit (the ring) with three comets racing forward, four on the smallest bodies.
-      const k = L.rKm < 3000 ? 4 : 3, m = Math.floor(RING_N / k), tail = k === 4 ? 1.0 : 1.3;
+      const k = nC, m = Math.floor(RING_N / k), tail = k === 4 ? 1.0 : 1.3;
       for (let j = 0; j < k; j++) for (let i = 0; i < m; i++) {
         const f = i / (m - 1);
         put(streak[j * m + i], hv + 2 * Math.PI * j / k - tail * f, (i === 0 ? 36 : 21 * (1 - 0.5 * f)) * sc, Math.pow(1 - f, 1.5) * (i === 0 ? 1 : 0.65));
@@ -911,7 +1000,7 @@ function frame(now) {
   } else {
     // one pulse at a time: out to B, back to A if bouncing, a pause, then the next
     const A = BODY[state.from], B = BODY[state.to], tr = L.travel, back = state.bounce;
-    const px = km => km / L.s;
+    const px = km => km / L.s, [xA, yA] = L.pA, [xB, yB] = L.pB, [ux, uy] = L.u;
     const total = back ? 2 * tr : tr;
     if (sim.done) {
       sim.hold += state.paused ? 0 : dtReal;
@@ -925,17 +1014,18 @@ function frame(now) {
     if (state.pulse === 'ball') {
       if (!sim.done) {
         const along = sim.t <= tr ? sim.t : 2 * tr - sim.t;   // seconds of travel from A's surface
-        drawBall(L.xA + px(A.r + C * along), L.y);
+        const p = px(A.r + C * along);
+        drawBall(xA + ux * p, yA + uy * p, Math.atan2(uy, ux));
       }
     } else {
       const fade = sim.done ? Math.max(0, 1 - sim.hold / 1.6) : 1;
-      drawRing(L.xA, L.y, px(A.r + C * sim.t), false, (sim.hitB ? 0.55 : 0.9) * fade);
-      if (back && sim.t > tr) drawRing(L.xB, L.y, px(B.r + C * (sim.t - tr)), true, (sim.done ? 0.5 : 0.85) * fade);
+      drawRing(xA, yA, px(A.r + C * sim.t), false, (sim.hitB ? 0.55 : 0.9) * fade);
+      if (back && sim.t > tr) drawRing(xB, yB, px(B.r + C * (sim.t - tr)), true, (sim.done ? 0.5 : 0.85) * fade);
     }
     clock.textContent = sim.done ? (back ? `${fmtClock(total, true)} there and back` : `${fmtClock(tr, true)} — arrived`)
       : (back && sim.hitB ? `${fmtClock(sim.t)} · reached ${B.name} at ${fmtClock(tr, true)}` : fmtClock(sim.t));
-    if (sim.flashB > 0) { drawFlash(L.xB, L.y, L.rB, sim.flashB); sim.flashB = Math.max(0, sim.flashB - dtReal / 0.8); }
-    if (sim.flashA > 0) { drawFlash(L.xA, L.y, L.rA, sim.flashA); sim.flashA = Math.max(0, sim.flashA - dtReal / 0.8); }
+    if (sim.flashB > 0) { drawFlash(xB, yB, L.rB, sim.flashB); sim.flashB = Math.max(0, sim.flashB - dtReal / 0.8); }
+    if (sim.flashA > 0) { drawFlash(xA, yA, L.rA, sim.flashA); sim.flashA = Math.max(0, sim.flashA - dtReal / 0.8); }
     drawDots();
   }
   renderer.render(scene, camera);
@@ -945,7 +1035,8 @@ function frame(now) {
 // ---------- zoom and pan (solar-system view) ----------
 function zoomAt(mx, my, factor) {
   const k0 = L.baseK * state.zoomMul;
-  const mul = Math.min(Math.max(state.zoomMul * factor, 0.25), (Math.min(W, H) / 2 / 3000) / L.baseK);   // down to ~3000 km across half the view
+  const out = Math.min(0.25, (Math.min(W, L.bottom - L.top) / 2 / (50 * AU)) / L.baseK);              // out to 50 AU across half the view (past Pluto)
+  const mul = Math.min(Math.max(state.zoomMul * factor, out), (Math.min(W, H) / 2 / 3000) / L.baseK);   // in to ~3000 km across half the view
   const k1 = L.baseK * mul;
   // keep the point under the cursor fixed
   state.pan = [state.pan[0] + (mx - L.cx) / k0 - (mx - L.cx) / k1, state.pan[1] - (my - L.cy) / k0 + (my - L.cy) / k1];
