@@ -954,10 +954,12 @@ function frame(now) {
     const step = state.paused ? 0.35 : (C * dtReal * state.speed) / L.rKm;
     // Wagon-wheel rule: the eye pairs each frame's marks with the nearest ones in the frame before, so a repeating pattern
     // that moves more than half its spacing per frame seems to run backwards. Keep every move under a quarter of the spacing:
-    // one streak while the light moves under a quarter lap per frame; faster than that, several comets, each moving at most
-    // a quarter of the gap between them per frame (whatever the frame rate, and through a dropped frame).
+    // the real streak only while it moves under 1 rad per frame (only the near half of the orbit shows, so it must be seen in
+    // at least three frames per pass, else its direction is lost: Mars at 60 fps moves 1.47 rad and seemed to run backwards);
+    // faster than that, several comets, each moving at most a quarter of the gap between them per frame (whatever the frame
+    // rate, and through a dropped frame).
     L.stepAvg = L.stepAvg == null ? step : L.stepAvg + 0.15 * (step - L.stepAvg);   // smoothed: one slow frame does not switch modes
-    const full = L.stepAvg > Math.PI / 2, R = L.R * 1.012, sc = Math.max(0.6, L.R / 260);
+    const full = L.stepAvg > 1.0, R = L.R * 1.012, sc = Math.max(0.6, L.R / 260);
     const nC = L.rKm < 3000 ? 4 : 3;
     L.hv = (L.hv || 0) + Math.min(36 * dt, Math.PI / (2 * nC));   // ~5.7 laps/s, capped at a quarter of the comet gap per frame
     const hv = L.hv;
