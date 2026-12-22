@@ -13,7 +13,7 @@ An interactive version of James O'Donoghue's animations *Speed of light around E
 - **Any two:** any pair from the Sun, the planets, the Moon, Pluto and 16 moons of Jupiter, Saturn, Uranus and Neptune. Distance: average, closest or farthest over 1950–2050 (with the date), today, or any date. Light as a ball or as rings; sizes true, ×10 or ×50 (the Sun stays true size). *All moons of Jupiter / Saturn / Uranus* lines the planet and its moons up to scale and times the light reaching each one.
 - **Tall screens:** on a phone held upright, pairs and moon line-ups run corner to corner, so the whole width is used.
 - **Solar system:** real positions on any date 1950–2050, seen from above, from the inner planets out to Pluto, or around Earth, Jupiter, Saturn, Uranus or Neptune with their moons. Each body shows the time the light took to reach it. Scroll or pinch to zoom (from about 3,000 km out to 50 AU, past Pluto), drag to pan, double-click to reset.
-- **Speed:** 1/100 to 10,000× real time; anything but real time is marked on screen (e.g. ×100). **H** hides the controls; space pauses.
+- **Speed:** 1/100 to 10,000× real time; anything but real time is marked on screen (e.g. ×100). **H** hides the controls; space pauses. **Sound** toggles the arrival blip. Playback becomes audible after you interact with the controls.
 
 ## Method and sources
 
@@ -29,4 +29,4 @@ Rendering uses [three.js](https://threejs.org) (MIT).
 
 ## Licence
 
-Code: MIT (see `LICENSE`). The surface maps keep their own terms above: Solar System Scope maps are CC BY 4.0; NASA imagery is public domain.
+Code: MIT (see `LICENSE`). The surface maps keep their own terms above: Solar System Scope maps are CC BY 4.0; NASA imagery is public domain. The [arrival blip by Qvantor](https://freesound.org/people/Qvantor/sounds/878246/) is CC0.

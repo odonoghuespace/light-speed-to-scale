@@ -250,7 +250,7 @@ function speedText(v) {
 // ---------- DOM ----------
 const $ = id => document.getElementById(id);
 const state = { mode: 'around', target: 'earth', from: 'sun', to: 'earth', dist: 'avg', date: new Date().toISOString().slice(0, 10),
-  pulse: 'ball', size: 1, speed: 1, paused: false, controls: true, bounce: false, view: '1.75', zoomMul: 1, pan: [0, 0] };
+  pulse: 'ball', size: 1, speed: 1, paused: false, sound: true, controls: true, bounce: false, view: '1.75', zoomMul: 1, pan: [0, 0] };
 const GROUPS = [['The Sun, planets, Moon and Pluto', PLANETS], ['Moons of Jupiter', ['io', 'europa', 'ganymede', 'callisto']],
   ['Moons of Saturn', ['mimas', 'enceladus', 'tethys', 'dione', 'rhea', 'titan', 'iapetus']],
   ['Moons of Uranus', ['miranda', 'ariel', 'umbriel', 'titania', 'oberon']], ['Moon of Neptune', ['triton']]];
@@ -699,7 +699,12 @@ function layoutLineupDiag(P, moons, far, kM, capBottom, footTop) {   // tall scr
 }
 function drawLineup(dtReal) {
   const g = L.lineup, P = g.P, fs = g.fs;
-  for (const it of g.items) if (!sim.hits[it.k] && sim.t >= it.t) sim.hits[it.k] = { t: it.t, flash: 1 };
+  for (const it of g.items) {
+    if (!sim.hits[it.k] && sim.t >= it.t) {
+      sim.hits[it.k] = { t: it.t, flash: 1 };
+      arrivalThisFrame = true;
+    }
+  }
   const [ux, uy] = g.u || [1, 0], along = (P.r + C * sim.t) / g.s;
   if (state.pulse === 'ball') { if (!sim.done) drawBall(g.xP + ux * along, g.y + uy * along, Math.atan2(uy, ux)); }
   else drawRing(g.xP, g.y, along, false, 0.9 * (sim.done ? Math.max(0, 1 - sim.hold / 1.6) : 1));
@@ -849,7 +854,12 @@ function drawSystem(dtReal) {
     const B = BODY[k], pk = position(k, jd), p = L.toPx(pk), r = dotPx(k);
     if (k !== src && !sim.hits[k]) {
       const d = Math.hypot(pk[0] - L.emitKm[0], pk[1] - L.emitKm[1], pk[2] - L.emitKm[2]) - S.r - B.r;
-      if (C * sim.t >= d) sim.hits[k] = { t: d / C, flash: 1 };
+      const travel = d / C;
+      if (sim.t >= travel) {
+        sim.hits[k] = { t: travel, flash: 1 };
+        // Restart can skip ahead to the selected view. Those earlier hits are silent.
+        if (travel >= sim.start) arrivalThisFrame = true;
+      }
     }
     if (p[0] < -r - 30 || p[0] > W + r + 30 || p[1] < -r - 30 || p[1] > H + r + 30) continue;
     const hit = sim.hits[k];
@@ -886,15 +896,47 @@ function drawSaturnRings(c, half) {      // the ring plane seen from above: the 
   ctx.beginPath(); [...outer, ...inner].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill();
 }
 
+// ---------- arrival sound ----------
+const ARRIVAL_VOLUME = 0.35;
+let audioContext, arrivalSound, arrivalGain;
+let arrivalThisFrame = false;
+
+function unlockAudio() {
+  if (!state.sound || !window.AudioContext) return;
+  if (!audioContext) {
+    audioContext = new AudioContext();
+    arrivalGain = audioContext.createGain();
+    arrivalGain.gain.value = ARRIVAL_VOLUME;
+    arrivalGain.connect(audioContext.destination);
+    fetch(new URL('./audio/arrival-blip.mp3', import.meta.url))
+      .then(response => {
+        if (!response.ok) throw new Error(`Arrival audio: HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then(bytes => audioContext.decodeAudioData(bytes))
+      .then(buffer => { arrivalSound = buffer; })
+      .catch(error => console.warn('Could not load the arrival sound.', error));
+  }
+  if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
+}
+
+function playArrival() {
+  if (!state.sound || !arrivalSound || audioContext.state !== 'running') return;
+  const source = audioContext.createBufferSource();
+  source.buffer = arrivalSound;
+  source.connect(arrivalGain);
+  source.start();
+}
+
 // ---------- animation ----------
-const sim = { t: 0, hold: 0, flashA: 0, flashB: 0, done: false, hitB: false, hits: {} };
+const sim = { t: 0, start: 0, hold: 0, flashA: 0, flashB: 0, done: false, hitB: false, hits: {} };
 function restart() {
-  Object.assign(sim, { t: 0, hold: 0, flashA: 0, flashB: 0, done: false, hitB: false, hits: {} });
+  Object.assign(sim, { t: 0, start: 0, hold: 0, flashA: 0, flashB: 0, done: false, hitB: false, hits: {} });
   $('clock').classList.remove('done');
   if (state.mode === 'system' && L.baseK) {        // skip the empty stretch before the light reaches the view
     setView(L.jd0);
     const halfDiag = Math.hypot(W, H) / 2 / L.k, d = Math.hypot(L.emitKm[0] - L.centre[0], L.emitKm[1] - L.centre[1]);
-    sim.t = Math.max(0, (d - halfDiag * 1.05 - BODY[state.from].r) / C);
+    sim.start = sim.t = Math.max(0, (d - halfDiag * 1.05 - BODY[state.from].r) / C);
     L.labels = null;
   }
 }
@@ -943,6 +985,7 @@ let last = performance.now();
 function frame(now) {
   const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
   if (dirty) layout();
+  arrivalThisFrame = false;
   const dt = state.paused ? 0 : dtReal * state.speed;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -1010,8 +1053,19 @@ function frame(now) {
       if (sim.hold > 1.6) restart();
     } else {
       sim.t += dt;
-      if (!sim.hitB && sim.t >= tr) { sim.hitB = true; sim.flashB = 1; }
-      if (sim.t >= total) { sim.done = true; if (back) sim.flashA = 1; clock.classList.add('done'); }
+      if (!sim.hitB && sim.t >= tr) {
+        sim.hitB = true;
+        sim.flashB = 1;
+        arrivalThisFrame = true;
+      }
+      if (sim.t >= total) {
+        sim.done = true;
+        if (back) {
+          sim.flashA = 1;
+          arrivalThisFrame = true;
+        }
+        clock.classList.add('done');
+      }
     }
     if (state.pulse === 'ball') {
       if (!sim.done) {
@@ -1030,6 +1084,8 @@ function frame(now) {
     if (sim.flashA > 0) { drawFlash(xA, yA, L.rA, sim.flashA); sim.flashA = Math.max(0, sim.flashA - dtReal / 0.8); }
     drawDots();
   }
+  // A shared cue for hits shown on the same frame keeps them from stacking in the mix.
+  if (arrivalThisFrame && !state.paused) playArrival();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -1124,6 +1180,12 @@ $('size').addEventListener('change', e => { state.size = +e.target.value; dirty 
 $('speed').addEventListener('change', e => { state.speed = +e.target.value; updateRate(); dirty = true; });
 $('pause').addEventListener('click', togglePause);
 $('restart').addEventListener('click', restart);
+$('controls').addEventListener('click', unlockAudio);
+$('sound').addEventListener('change', e => {
+  state.sound = e.target.checked;
+  if (arrivalGain) arrivalGain.gain.value = state.sound ? ARRIVAL_VOLUME : 0;
+  unlockAudio();
+});
 function togglePause() {
   state.paused = !state.paused;
   $('pause').textContent = state.paused ? '▶' : '❚❚';
