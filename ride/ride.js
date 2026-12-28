@@ -318,7 +318,7 @@ const sdoU = { map: { value: null }, map2: { value: sdo171 }, uHalf: { value: 1 
 // Sun effects (?sunfx=): a = real SDO 171 time-lapse (14 May 2024, X8.7 limb flare), b = flowing limb wisps + hotter look, c = both
 const SUNFX = { a: [1, 0, 0], b: [0, 1, 1], c: [1, 1, 1] }[OPT.sunfx] || [0, 0, 0];
 let SEQ = null, SUNW = 0;
-const SEQ_T0 = 15.5 * 3600, SEQ_RATE = 720, SEQ_END = 178, SEQ_FADE = 13;   // 15:30 UT 14 May at the start, 12 min of Sun per second; in the video it hands back to the still image by 178 s
+const SEQ_T0 = 15.5 * 3600, SEQ_RATE = 720, SEQ_END = 178, SEQ_FADE = 13;   // 15:30 UT 14 May at the start, 12 min of Sun per second; the sequence hands back to the still image by 178 s
 const seqLoader = new THREE.TextureLoader(), seqCache = new Map();
 function seqTex(i) { let e = seqCache.get(i);
   if (!e) { const tx = seqLoader.load(`textures/sdo_seq2/${String(SEQ.f ? SEQ.f[i] : i).padStart(3, '0')}.jpg?v=1`, () => { e.ok = true; }); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; e = { tx, ok: false }; seqCache.set(i, e); }
@@ -704,7 +704,7 @@ function frame(t, dtR = null, sp = 0) {                          // dtR: real se
   sunMat.colorWrite = true; rim.visible = !sdo || st === 4; sdoDisc.visible = !!sdo;
   if (sdo) {
     const fx = st === 5 ? SUNFX : [0, 0, 0], seqOn = !!(fx[0] && SEQ);
-    SUNW = (fx[0] || fx[1] || fx[2]) ? (OPT.still ? Math.min(1, Math.max(0, (SEQ_END - t) / SEQ_FADE)) : 1) : 0;   // in the video the effects hand back to the still image
+    SUNW = (fx[0] || fx[1] || fx[2]) ? (OPT.still ? Math.min(1, Math.max(0, (SEQ_END - t) / SEQ_FADE)) : 1) : 0;   // the effects hand back to the still image at the end
     const ws = SUNW * SUNW * (3 - 2 * SUNW);
     sdoU.uFlow.value = fx[1] * ws; sdoU.uFx.value = fx[2] * ws; sdoU.uT.value = t; sdoU.uHalf0.value = sdo[1];
     sdoU.uSeqW.value = seqOn ? ws : 0;

@@ -4,7 +4,7 @@ The speed of light shown in real time and to scale: light circling a body, light
 
 **Live:** https://odonoghuespace.github.io/light-speed-to-scale/
 
-An interactive version of James O'Donoghue's animations *Speed of light around Earth*, *Speed of light from Earth to Moon*, *Light speed is fast, but slow* and the Sun-to-Pluto ride.
+An interactive version of James O'Donoghue's animations *Speed of light around Earth*, *Speed of light from Earth to Moon* and *Light speed is fast, but slow*.
 
 ## Modes
 
