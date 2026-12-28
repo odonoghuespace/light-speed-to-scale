@@ -635,7 +635,19 @@ const fmtKm = km => km >= 1e9 ? (km / 1e9).toFixed(km >= 1e10 ? 1 : 2) + ' billi
 const FONT = '"Gill Sans", "Gill Sans MT", Calibri, sans-serif';
 
 let T = 0;
-function frame(t) {
+const CAM = { w: 0, z: 0, b: null }, CAM_TAU = 0.25;            // how hard the camera turns to a world, eased in real time
+const sstep = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const FF = new Float32Array(8192), FQ = new THREE.Quaternion(), FV = new THREE.Vector3(), FD = new THREE.Vector3();
+function fastFade(P, n, obj, fast) {                             // per point of a line: 1, less where it sweeps across the screen too fast to follow
+  const s = obj.scale.x; FQ.copy(obj.quaternion).invert();
+  const c = FV.copy(camera.position).sub(obj.position).divideScalar(s).applyQuaternion(FQ), D = FD.copy(DIR3).applyQuaternion(FQ);   // us and our way, in the line's own frame
+  const out = n <= FF.length ? FF.subarray(0, n) : new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, d2 = (x * x + y * y + z * z) * s * s;
+    const cx = D.y * z - D.z * y, cy = D.z * x - D.x * z, cz = D.x * y - D.y * x, side = Math.sqrt(cx * cx + cy * cy + cz * cz) * s;
+    out[i] = 1 - fast.s * sstep(1800, 6000, fast.v * side / Math.max(d2, 1e-30) * fast.k); }   // px per real second across the screen
+  return out;
+}
+function frame(t, dtR = null, sp = 0) {                          // dtR: real seconds since the last frame (null: jump straight there); sp: playback speed (0 when paused)
   T = t;
   const r = RS + t * C / AU;                                   // light front radius, AU
   const ride = OPT.view === 'ride';
@@ -656,9 +668,15 @@ function frame(t) {
     if (OPT.track) {                                           // turn to watch the nearest world as it goes by
       const nb = BODIES.filter(b => !b.parent).map(b => ({ b, dt: t - b.hit })).sort((a, b) => Math.abs(a.dt) - Math.abs(b.dt))[0];
       const win = 5 * nb.b.pass / C + 4, w = Math.max(0, 1 - (nb.dt / win) ** 2);
-      if (w > 0) { const to = nb.b.v.clone().sub(camera.position), dd = to.length(); to.normalize(); const ww = w * w * (3 - 2 * w), wd = Math.min(1, w * 3); trackTo = to; trackW = wd * wd * (3 - 2 * wd);
-        const ang = 2 * Math.asin(Math.min(1, nb.b.r / AU / dd)) / D2R, fz = Math.max(0.5, Math.min(100, ang * WIDTH_K));   // the world fills about a quarter of the frame
-        camera.fov = Math.exp(Math.log(OPT.rideFov) + (Math.log(fz) - Math.log(OPT.rideFov)) * ww); }
+      const g = sp > 0 ? sstep(0.8, 2.5, 1.63 * win / sp) : 1;   // fast forward: a pass over too quickly to follow is not turned to, so the view does not whip round
+      let tb = nb.b, tw = 0, tz = 0;
+      if (w > 0) { const wd = Math.min(1, w * 3); tw = wd * wd * (3 - 2 * wd) * g; tz = w * w * (3 - 2 * w) * g; }
+      if (dtR != null && CAM.b && CAM.b !== tb && Math.max(CAM.w, CAM.z) > 0.002) { tb = CAM.b; tw = 0; tz = 0; }   // let go of the last world before turning to the next
+      const k = dtR == null ? 1 : 1 - Math.exp(-dtR / CAM_TAU);
+      CAM.w += (tw - CAM.w) * k; CAM.z += (tz - CAM.z) * k; CAM.b = tb;
+      if (CAM.w > 1e-4 || CAM.z > 1e-4) { const to = tb.v.clone().sub(camera.position), dd = to.length(); to.normalize(); trackTo = to; trackW = CAM.w;
+        const ang = 2 * Math.asin(Math.min(1, tb.r / AU / dd)) / D2R, fz = Math.max(0.5, Math.min(100, ang * WIDTH_K));   // the world fills about a quarter of the frame
+        camera.fov = Math.exp(Math.log(OPT.rideFov) + (Math.log(fz) - Math.log(OPT.rideFov)) * CAM.z); }
     }
     const qFor = d => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, up));
     const q = qFor(look); if (trackTo) q.slerp(qFor(trackTo), trackW);
@@ -708,12 +726,16 @@ function frame(t) {
   glare.quaternion.copy(camera.quaternion); glare.scale.setScalar(gPx / pxPerAU);
   { const u = Math.min(1, Math.max(0, (75 - sunPx) / 65)); glareU.uAmt.value = u * u * (3 - 2 * u); sdoU.uHot.value = Math.min(1, Math.max(0, Math.log(2500 / Math.max(1, sunPx)) / Math.log(2500 / 12))); }
   ring.scale.setScalar(r); shell.scale.setScalar(r);
+  const fast = ride && sp > 1 && CAM.w < 0.999 ? { v: sp * C / AU, s: 1 - CAM.w, k: H / (camera.fov * D2R) } : null;   // fast forward, and not turning with a world
   for (const b of BODIES) if (b.orbit) {
     const cb = b.orbit.geometry.attributes.instanceColorStart.data, ca = cb.array, n = b.orbD.length;
     const lead = 1.5 * (5 * (b.pass || 0) / C + 4) + 20;
-    const f = ride ? Math.min(1, Math.max(0, (t - b.hit + lead) / (lead * 0.5))) : 1; b.orbit.visible = f > 0; b.orbF = f;
-    for (const m of BODIES) if (m.morbit && m.parent === b.key) { m.morbit.visible = f > 0; m.orbF = f; m.morbit.material.opacity = 0.315 * f; }
-    const kk = i => Math.min(1, (ride ? 0.315 : b.orbD[i] < r ? 0.37 : 0.066) * f);
+    const f0 = ride ? Math.min(1, Math.max(0, (t - b.hit + lead) / (lead * 0.5))) : 1;
+    let f = dtR == null || b.orbF == null ? f0 : b.orbF + (f0 - b.orbF) * (1 - Math.exp(-dtR / 0.3));   // fade in over a moment of real time, even on fast forward
+    if (f0 === 0 && f < 0.003) f = 0; b.orbit.visible = f > 0; b.orbF = f;
+    for (const m of BODIES) if (m.morbit && m.parent === b.key) { m.morbit.visible = f > 0; m.orbF = f; m.morbit.material.opacity = 0.315 * f * (fast && f > 0 ? Math.min(...fastFade(m.orbPos.array, m.orbPos.count, m.morbit, fast)) : 1); }
+    b.orbit.material.opacity = f * (fast && f > 0 ? Math.min(...fastFade(b.orbPos.array, n, b.orbit, fast)) : 1);   // fades blend into the sky (dimming the colour drew a dark line over the Milky Way)
+    const kk = i => Math.min(1, ride ? 0.315 : b.orbD[i] < r ? 0.37 : 0.066);
     for (let i = 0; i < n; i++) { const k0 = kk(i), k1 = kk((i + 1) % n);
       ca[i * 6] = b.cRGB.r * k0; ca[i * 6 + 1] = b.cRGB.g * k0; ca[i * 6 + 2] = b.cRGB.b * k0; ca[i * 6 + 3] = b.cRGB.r * k1; ca[i * 6 + 4] = b.cRGB.g * k1; ca[i * 6 + 5] = b.cRGB.b * k1; }
     cb.needsUpdate = true;
@@ -790,9 +812,10 @@ function looks() {                                              // how wide a wo
   return `${a < 1 ? a.toFixed(2) : a < 10 ? a.toFixed(1) : Math.round(a)}° wide, ${m < 0.95 ? 'a little under' : m < 1.1 ? 'about' : ''}${m < 1.1 ? ' the width of the full Moon' : `${m < 10 ? m.toFixed(1) : Math.round(m)}× the full Moon`}`;
 }
 function project(v, cam) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H, p.z]; }
+const HIT = [], box4 = (x, y, r, key, pr = 1) => [x - r, y - r, x + r, y + r, key, pr];   // click targets drawn this frame: x0, y0, x1, y1, world, 0 for panels (they win)
 function overlay(t, r, pxPerAU, dist) {
   const BOT = OPT.padB || 0;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); HIT.length = 0;
   const S = Math.min(W, H) / 720;                               // text scale
   const S2 = S * 1.3225, ys = (OPT.padT || 0) + 30 * S2, cy = Math.max(ys + 64 * S2, H * 0.29);   // top strip line; clock (lower, in the open space)
   // bodies
@@ -822,6 +845,7 @@ function overlay(t, r, pxPerAU, dist) {
     if (b.kind === 'sc') { const q = 3.2 * S; ctx.moveTo(x, y - q); ctx.lineTo(x + q, y); ctx.lineTo(x, y + q); ctx.lineTo(x - q, y); ctx.closePath(); } else ctx.arc(x, y, rad, 0, 7);
     ctx.fill();
     if (lit && rad) { ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.beginPath(); ctx.arc(x, y, rad * 3, 0, 7); ctx.fill(); }
+    if (!b.kind && !b.minor && dotA > 0.3) HIT.push(box4(x, y, Math.max(rad, pr, 5 * S), b.parent || b.key));
     if (bracketed.includes(b)) { b.nA = 0; continue; }
     if (OPT.view === 'ride' && !b.parent && t >= b.hit) { b.nA = 0; continue; }
     const hRef = b.parent ? byKey[b.parent].hit : b.hit, la = OPT.view === 'ride' ? Math.min(1, Math.max(0, (16 - (t - hRef)) / 6)) : 1; if (la <= 0) want = false;
@@ -835,6 +859,7 @@ function overlay(t, r, pxPerAU, dist) {
     placed.push(box); ctx.globalAlpha = la * b.nA;
     ctx.font = `${b.kind === 'sc' ? 'italic ' : ''}${(b.minor || b.kind ? 12.5 : 17) * S}px ${FONT}`; ctx.fillStyle = lit ? b.color : 'rgba(200,200,210,0.55)';
     ctx.fillText(b.name, lx, ly - 4 * S);
+    if (!b.kind && !b.minor && la * b.nA > 0.3) HIT.push([lx, ly - 22 * S, lx + ctx.measureText(b.name).width, ly, b.parent || b.key, 1]);
     ctx.font = `${12 * S}px ${FONT}`; ctx.fillStyle = lit ? 'rgba(255,255,255,0.75)' : 'rgba(200,200,210,0.4)';
     // (no time under the name)
   }
@@ -881,7 +906,9 @@ function overlay(t, r, pxPerAU, dist) {
           else L.cand = { seg: got[0], u: got[1], x: got[2][0], y: got[2][1] }; }
         else L.cand = null; }
       if (L.a > 0.01) { ctx.save(); ctx.translate(L.x, L.y); ctx.rotate(L.ang); ctx.globalAlpha = 0.95 * (b.orbF || 0) * L.a; ctx.fillStyle = b.color; ctx.textAlign = 'center';
-        ctx.fillText(label, 0, -6 * S); ctx.restore(); }
+        ctx.fillText(label, 0, -6 * S); ctx.restore();
+        if ((b.orbF || 0) * L.a > 0.3) { const c = Math.abs(Math.cos(L.ang)), sn = Math.abs(Math.sin(L.ang)), hw = c * tw / 2 + sn * 9 * S, hh = sn * tw / 2 + c * 9 * S, cx = L.x + Math.sin(L.ang) * 6 * S, cy2 = L.y - Math.cos(L.ang) * 6 * S;
+          HIT.push([cx - hw, cy2 - hh, cx + hw, cy2 + hh, b.parent || b.key, 1]); } }
     } }
   // brackets round what we just passed: a fixed size on screen, held for a minute, then fading
   for (const b of bracketed) {
@@ -892,6 +919,7 @@ function overlay(t, r, pxPerAU, dist) {
     ctx.strokeStyle = `rgba(255,255,255,${0.85 * al})`; ctx.lineWidth = 2 * S; ctx.beginPath();
     for (const [sx_, sy_] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.moveTo(x + sx_ * hs, y + sy_ * (hs - arm)); ctx.lineTo(x + sx_ * hs, y + sy_ * hs); ctx.lineTo(x + sx_ * (hs - arm), y + sy_ * hs); }
     ctx.stroke();
+    if (al > 0.3) HIT.push([x - hs, y - hs - 30 * S, x + hs, y + hs, b.key, 1]);
     ctx.textAlign = 'center'; ctx.globalAlpha = al;
     ctx.font = `600 ${19 * S}px ${FONT}`; ctx.fillStyle = b.color; ctx.fillText(b.name.toUpperCase(), x, y - hs - 12 * S);
     ctx.font = `${13 * S}px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.8)';
@@ -926,7 +954,9 @@ function overlay(t, r, pxPerAU, dist) {
   ctx.font = `600 ${11 * S2}px ${FONT}`; ctx.fillStyle = '#ffd27a'; ctx.fillText('SUN', x0 - 10 * S2, ys + 4 * S2);
   ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(x0, ys, 4.5 * S2, 0, 7); ctx.fill();
   ctx.textAlign = 'center'; ctx.font = `${11 * S2}px ${FONT}`;
-  for (const b of worlds) { const lit = here >= b.d; ctx.fillStyle = lit ? b.color : 'rgba(150,150,160,0.8)'; ctx.beginPath(); ctx.arc(sx(b.d), ys, (b.rock ? 1.8 : b.d < 4 ? 2.6 : 3.8) * S2, 0, 7); ctx.fill(); }
+  for (const b of worlds) { const lit = here >= b.d; ctx.fillStyle = lit ? b.color : 'rgba(150,150,160,0.8)'; ctx.beginPath(); ctx.arc(sx(b.d), ys, (b.rock ? 1.8 : b.d < 4 ? 2.6 : 3.8) * S2, 0, 7); ctx.fill();
+    HIT.push(box4(sx(b.d), ys, 6 * S2, b.key, 0)); if (!b.rock && b.d > 4) { const hw = ctx.measureText(b.name).width / 2 + 3 * S2; HIT.push([sx(b.d) - hw, ys - 27 * S2, sx(b.d) + hw, ys - 9 * S2, b.key, 0]); } }
+  HIT.push([x0 - 50 * S2, ys - 10 * S2, x0 + 6 * S2, ys + 10 * S2, 'sun', 0]);
   for (const b of worlds.filter(b => !b.rock && b.d > 4)) { ctx.fillStyle = here >= b.d ? 'rgba(255,255,255,0.85)' : 'rgba(200,200,210,0.55)'; ctx.fillText(b.name, sx(b.d), ys - 14 * S2); }
   ctx.fillStyle = here >= 1.6 ? 'rgba(255,255,255,0.85)' : 'rgba(200,200,210,0.55)'; ctx.fillText('Inner planets', sx(0.9), ys - 14 * S2);
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(220,210,190,0.6)'; ctx.fillText('Kuiper belt \u2192', x1 + 10 * S2, ys + 4 * S2); ctx.textAlign = 'center';
@@ -967,7 +997,9 @@ function overlay(t, r, pxPerAU, dist) {
       if (flat > 0.15) { const g = ctx.createRadialGradient(qx, qy, 0, qx, qy, R * 1.6); g.addColorStop(0, 'rgba(160,220,255,0.26)'); g.addColorStop(1, 'rgba(160,220,255,0.02)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(qx, qy); ctx.arc(qx, qy, R * 1.6, ea - hf, ea + hf); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(170,225,255,0.55)'; ctx.lineWidth = 1 * S; ctx.stroke(); } }
-    for (const b of BODIES.filter(b => !b.parent)) { const [u, v] = P2(b.p); ctx.fillStyle = here >= b.d ? b.color : 'rgba(150,150,160,0.9)'; ctx.beginPath(); ctx.arc(u, v, (b.rock ? 1.4 : 2.6) * S, 0, 7); ctx.fill(); }
+    for (const b of BODIES.filter(b => !b.parent)) { const [u, v] = P2(b.p); ctx.fillStyle = here >= b.d ? b.color : 'rgba(150,150,160,0.9)'; ctx.beginPath(); ctx.arc(u, v, (b.rock ? 1.4 : 2.6) * S, 0, 7); ctx.fill();
+      if (Math.hypot(u - mx, v - my) < R + 6 * S) HIT.push(box4(u, v, 5 * S, b.key, 0)); }
+    HIT.push(box4(mx, my, 6 * S, 'sun', 0));
     ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(mx, my, 3.5 * S, 0, 7); ctx.fill();
     const [hx, hy] = P2(DIR.map(x => x * here)), ang = Math.atan2(-DIR[1], DIR[0]);
     ctx.translate(hx, hy); ctx.rotate(ang); ctx.fillStyle = '#ffd666'; ctx.beginPath(); ctx.moveTo(8 * S, 0); ctx.lineTo(-5 * S, -5 * S); ctx.lineTo(-2 * S, 0); ctx.lineTo(-5 * S, 5 * S); ctx.fill();
@@ -1034,9 +1066,10 @@ function inset(key, t, S) {
 const worlds = () => BODIES.filter(b => !b.parent).sort((a, b) => a.hit - b.hit);
 const lead = b => (OPT.view === 'ride' && OPT.aligned ? 5 * b.pass / C + 4 : 4);   // each step starts as the camera begins to turn to the world
 const startOf = b => Math.max(0, b.hit - lead(b));
-let t = 0, last = performance.now(), running = false, listeners = [];
+let t = 0, last = performance.now(), running = false, listeners = [], snap = true;
 function jump(key) {
   if (key === 'sun') t = 0; else { const b = byKey[key]; if (b) t = startOf(b); }
+  snap = true;                                                    // no easing across a jump
 }
 function current() {                                              // the world we are at (or heading for)
   const ws = worlds(); let k = 'sun';
@@ -1053,17 +1086,30 @@ function loop(now) {
   if (!running) return;
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (OPT.playing) t += dt * OPT.speed;
-  frame(t);
+  frame(t, snap ? null : dt, OPT.playing ? OPT.speed : 0); snap = false;
   for (const f of listeners) f(t);
   requestAnimationFrame(loop);
 }
-// drag to look about, scroll to zoom
-let drag = null;
-canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* gone */ } canvas.classList.add('drag'); });
-canvas.addEventListener('pointerup', () => { drag = null; canvas.classList.remove('drag'); });
-canvas.addEventListener('pointercancel', () => { drag = null; canvas.classList.remove('drag'); });
+function pick(x, y, touch) {                                      // the world under a click: nearest target, panels first, then the nearest middle
+  let best = null;
+  for (const [x0, y0, x1, y1, key, pr] of HIT) {
+    const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)), c = Math.hypot((x0 + x1) / 2 - x, (y0 + y1) / 2 - y);
+    if (d > (touch ? 14 : 6)) continue;
+    if (!best || d < best.d - 0.5 || (Math.abs(d - best.d) <= 0.5 && (pr < best.pr || (pr === best.pr && c < best.c)))) best = { d, pr, c, key };
+  }
+  return best && best.key;
+}
+// drag to look about, scroll to zoom, click a world to go to it
+let drag = null, down = null;
+canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; down = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* gone */ } canvas.classList.add('drag'); });
+canvas.addEventListener('pointerup', e => {
+  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const k = pick(e.clientX, e.clientY, e.pointerType === 'touch'); if (k) jump(k); }
+  drag = null; down = null; canvas.classList.remove('drag');
+});
+canvas.addEventListener('pointercancel', () => { drag = null; down = null; canvas.classList.remove('drag'); });
 canvas.addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag) { canvas.style.cursor = e.pointerType === 'mouse' && pick(e.clientX, e.clientY, false) ? 'pointer' : ''; return; }
+  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) >= 6) down = null;   // a drag, not a click
   const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
   if (OPT.view === 'ride') { const k = OPT.rideFov * D2R / innerHeight; OPT.yaw -= dx * k; OPT.pitch = Math.max(-1.55, Math.min(1.55, OPT.pitch + dy * k)); }
   else { OPT.ovAz += dx * 0.005; OPT.ovEl = Math.max(-80, Math.min(80, OPT.ovEl + dy * 0.25)); }
@@ -1076,12 +1122,12 @@ canvas.addEventListener('wheel', e => {
 
 export const ride = {
   ready: dataReady,
-  show() { host.hidden = false; resize(); if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } },
+  show() { host.hidden = false; resize(); snap = true; if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } },
   hide() { host.hidden = true; running = false; },
   worlds: () => worlds().map(b => ({ key: b.key, name: b.name })),
   info: key => { const b = byKey[key]; return b ? { hit: b.hit, pass: b.pass, start: startOf(b) } : null; },
   jump, step, current,
-  restart() { t = 0; OPT.playing = true; },
+  restart() { t = 0; snap = true; OPT.playing = true; },
   setSpeed(v) { OPT.speed = v; },
   setPlaying(on) { OPT.playing = on; },
   get playing() { return OPT.playing; },
@@ -1090,5 +1136,7 @@ export const ride = {
   setPads(top, bottom) { OPT.padT = top; OPT.padB = bottom; },
   onTime(f) { listeners.push(f); },
   get t() { return t; },
-  _frame: tt => { t = tt; frame(tt); },
+  _frame: (tt, dtR = null, sp = 0) => { t = tt; if (dtR == null) snap = true; frame(tt, dtR, sp); },   // tests: draw a moment (as if at speed sp)
+  _hold() { running = false; },                                  // tests: stop the loop so _frame alone draws
+  _hits: () => HIT.map(h => h.slice()),                          // tests: the click targets drawn last frame
 };

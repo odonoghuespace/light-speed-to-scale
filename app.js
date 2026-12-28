@@ -1212,7 +1212,7 @@ new ResizeObserver(() => { dirty = true; }).observe($('controls'));
 // ---------- Ride the light (loads ride/ride.js the first time it is chosen) ----------
 let ride = null, rideLoading = null;
 function rideReady() {
-  if (!rideLoading) rideLoading = import('./ride/ride.js?v=1').then(m => {
+  if (!rideLoading) rideLoading = import('./ride/ride.js?v=2').then(m => {
     ride = m.ride;
     const sel = $('rideWorld');
     sel.innerHTML = '<option value="sun">The Sun</option>' + ride.worlds().map(w => `<option value="${w.key}">${w.name}</option>`).join('');
