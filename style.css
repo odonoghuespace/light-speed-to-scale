@@ -66,6 +66,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #show { position: fixed; right: 10px; top: 10px; z-index: 2; opacity: .6; }
 #show:hover { opacity: 1; }
 [hidden] { display: none !important; }
+#ride, #ride canvas { position: fixed; inset: 0; }
+#rideGl { cursor: grab; touch-action: none; } #rideGl.drag { cursor: grabbing; }
+#rideOv { pointer-events: none; }
+body.mode-ride #stars, body.mode-ride #fx, body.mode-ride #scene, body.mode-ride #labels, body.mode-ride #caption, body.mode-ride #bar, body.mode-ride .foot .note { display: none; }
+#ridePrev, #rideNext { padding: 1px 8px; font-size: 1.1em; line-height: 1.1; }
+.controls > #ridePrev { margin-right: 0; } .controls > #rideNext { margin-left: 0; }
 .controls input[type=range] { width: 150px; accent-color: #f2b705; }
 .controls .check input { accent-color: #f2b705; }
 body.mode-system .caption { left: 2.2vw; transform: none; width: min(30vw, 420px); text-align: left; }

@@ -1,10 +1,10 @@
 # Light Speed, to Scale
 
-The speed of light shown in real time and to scale: light circling a body, light from Earth to the Moon and back, light between any two bodies in the solar system, and a top-down solar system where a sphere of light spreads out and lights up each body as it arrives.
+The speed of light shown in real time and to scale: light circling a body, light from Earth to the Moon and back, light between any two bodies in the solar system, a top-down solar system where a sphere of light spreads out and lights up each body as it arrives, and a ride on the light itself from the Sun out past Pluto.
 
 **Live:** https://odonoghuespace.github.io/light-speed-to-scale/
 
-An interactive version of James O'Donoghue's animations *Speed of light around Earth*, *Speed of light from Earth to Moon* and *Light speed is fast, but slow*.
+An interactive version of James O'Donoghue's animations *Speed of light around Earth*, *Speed of light from Earth to Moon*, *Light speed is fast, but slow* and the Sun-to-Pluto ride.
 
 ## Modes
 
@@ -13,6 +13,7 @@ An interactive version of James O'Donoghue's animations *Speed of light around E
 - **Any two:** any pair from the Sun, the planets, the Moon, Pluto and 16 moons of Jupiter, Saturn, Uranus and Neptune. Distance: average, closest or farthest over 1950–2050 (with the date), today, or any date. Light as a ball or as rings; sizes true, ×10 or ×50 (the Sun stays true size). *All moons of Jupiter / Saturn / Uranus* lines the planet and its moons up to scale and times the light reaching each one.
 - **Tall screens:** on a phone held upright, pairs and moon line-ups run corner to corner, so the whole width is used.
 - **Solar system:** real positions on any date 1950–2050, seen from above, from the inner planets out to Pluto, or around Earth, Jupiter, Saturn, Uranus or Neptune with their moons. Each body shows the time the light took to reach it. Scroll or pinch to zoom (from about 3,000 km out to 50 AU, past Pluto), drag to pan, double-click to reset.
+- **Ride the light:** a 3D ride on the light front, leaving the Sun on 1 January 2027 (5 h 30 min to Pluto in real time). The planets, the Moon and Pluto are lined up along the path at their real distances and sizes; Ceres and the asteroids are where they really are. The camera turns to watch each world go by. **‹ ›** (or ← →) step from world to world: each step starts as the camera begins to turn. **View angle** (2° to 70°, top to bottom) sets how close each world passes: the world always fills a quarter of the view as it goes by, so a wider view means a closer pass, and the same speed of light then looks far faster. **Look back** at the Sun or **Ahead**; drag to look round, scroll to zoom. Loads its own data (about 14 MB) the first time it is opened.
 - **Speed:** 1/100 to 10,000× real time; anything but real time is marked on screen (e.g. ×100). **H** hides the controls; space pauses. **Sound** toggles the arrival blip. Playback becomes audible after you interact with the controls.
 
 ## Method and sources
@@ -25,7 +26,9 @@ An interactive version of James O'Donoghue's animations *Speed of light around E
 - Surface maps: Sun, Moon, Mercury, Venus (cloud tops), Earth and its clouds, Mars, Jupiter, Saturn and rings, Uranus, Neptune from [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0, based on NASA mission data); Pluto from the New Horizons global map (PIA11707), NASA/JHUAPL/SwRI. The giant planets' moons are drawn in plain colour.
 - Milky Way background: [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) (NASA Goddard Scientific Visualization Studio / Ernie Wright), reprojected around the galactic core with ecliptic north up (so the band crosses at its true ~60° to the planets' plane) and dimmed for display.
 
-Rendering uses [three.js](https://threejs.org) (MIT).
+Ride the light also uses: the [Tycho-2 catalogue](https://www.cosmos.esa.int/web/hipparcos/tycho-2) (ESA; copy from NASA HEASARC), about 940,000 stars to magnitude 11; the NASA SVS Deep Star Maps 2020 star map as a sky cube; JPL Small-Body Database orbits for Ceres and the asteroids (one in four brighter than absolute magnitude 14.5); a NASA SDO/AIA 171 Å image of the Sun from 8 May 2024 (courtesy of NASA/SDO and the AIA science team); NASA Blue Marble Next Generation and Black Marble 2016 for Earth by day and night; and the Dawn global mosaic of Ceres (NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, via USGS Astrogeology).
+
+Rendering uses [three.js](https://threejs.org) (MIT), with its Line2 add-on for the ride's orbit lines (`ride/lines/`, MIT).
 
 ## Licence
 

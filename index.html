@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Light Speed, to Scale</title>
-  <meta name="description" content="The speed of light in real time and to scale: around Earth, from Earth to the Moon, and between any two bodies in the solar system.">
-  <link rel="stylesheet" href="style.css?v=6">
+  <meta name="description" content="The speed of light in real time and to scale: around Earth, from Earth to the Moon, between any two bodies in the solar system, and riding with the light from the Sun to Pluto.">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <canvas id="stars" aria-hidden="true"></canvas>
@@ -42,8 +42,29 @@
       <button type="button" data-mode="moon" aria-pressed="false">Earth ⇄ Moon</button>
       <button type="button" data-mode="pair" aria-pressed="false">Any two</button>
       <button type="button" data-mode="system" aria-pressed="false">Solar system</button>
+      <button type="button" data-mode="ride" aria-pressed="false">Ride the light</button>
     </div>
-    <span class="sep" data-show="around moon pair system" aria-hidden="true"></span>
+    <span class="sep" data-show="around moon pair system ride" aria-hidden="true"></span>
+    <button type="button" data-show="ride" id="ridePrev" title="Back a world (←)" aria-label="Previous world">‹</button>
+    <label class="pick" data-show="ride">At <select id="rideWorld" aria-label="Go to a world"></select></label>
+    <button type="button" data-show="ride" id="rideNext" title="On to the next world (→)" aria-label="Next world">›</button>
+    <label class="pick" data-show="ride" title="How wide the view is, top to bottom, as each world goes by. Wider views pass closer, so the world looks the same size in the frame but rushes past faster.">View angle
+      <select id="rideFov" aria-label="View angle as each world goes by">
+        <option value="2">2°</option>
+        <option value="5" selected>5° (the video)</option>
+        <option value="10">10°</option>
+        <option value="20">20°</option>
+        <option value="30">30°</option>
+        <option value="40">40°</option>
+        <option value="50">50°</option>
+        <option value="60">60°</option>
+        <option value="70">70°</option>
+      </select>
+    </label>
+    <div class="seg" data-show="ride" role="group" aria-label="Look">
+      <button type="button" data-look="back" aria-pressed="true" title="Look back at the Sun">Look back</button>
+      <button type="button" data-look="ahead" aria-pressed="false" title="Look where the light is going">Ahead</button>
+    </div>
     <label class="pick" data-show="around">Body <select id="target" aria-label="Light goes around"></select></label>
     <label class="pick" data-show="pair system"><span id="fromLabel">From</span> <select id="from" aria-label="Light leaves"></select></label>
     <button type="button" data-show="pair" id="swap" title="Swap" aria-label="Swap the two bodies">⇄</button>
@@ -136,10 +157,20 @@
       <li>Pluto: New Horizons global map (PIA11707), NASA/JHUAPL/SwRI.</li>
       <li>Milky Way background: <a href="https://svs.gsfc.nasa.gov/4851/" target="_blank" rel="noopener">NASA SVS Deep Star Maps 2020</a> (NASA Goddard Scientific Visualization Studio / Ernie Wright), centred on the galactic core and dimmed for display.</li>
     </ul>
+    <h3>Ride the light</h3>
+    <ul>
+      <li>The camera rides on the light front, leaving the Sun’s surface on 1 January 2027 and moving at 299,792.458 km/s in real time (unless sped up). Drag to look round; scroll to zoom.</li>
+      <li>The planets, the Moon and Pluto are lined up along the light’s path, each at its real distance from the Sun on that date and at true size, so the light passes them all. Each world sits just off the path, so it goes by at a set distance: the pass distance is chosen so that, at its closest, the world spans a quarter of the view angle (top to bottom). A wider view angle means a closer pass, so the world looks the same size in the frame but sweeps past faster.</li>
+      <li>The asteroids and Ceres are in their real positions on that date, from the <a href="https://ssd.jpl.nasa.gov/tools/sbdb_query.html" target="_blank" rel="noopener">JPL Small-Body Database</a> (one in four of those brighter than absolute magnitude 14.5).</li>
+      <li>Stars: <a href="https://www.cosmos.esa.int/web/hipparcos/tycho-2" target="_blank" rel="noopener">Tycho-2 catalogue</a> (ESA; copy from NASA HEASARC), about 940,000 stars to magnitude 11, drawn as points when the view zooms in. Sky: <a href="https://svs.gsfc.nasa.gov/4851/" target="_blank" rel="noopener">NASA SVS Deep Star Maps 2020</a>.</li>
+      <li>Sun: NASA Solar Dynamics Observatory, AIA 171 Å image of 8 May 2024 (courtesy of NASA/SDO and the AIA science team), with its date stamp removed.</li>
+      <li>Earth: NASA Blue Marble Next Generation (Reto Stöckli, NASA Earth Observatory) by day and NASA Black Marble 2016 by night. Ceres: Dawn Framing Camera global mosaic (NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, via USGS Astrogeology). Other worlds use the maps above.</li>
+      <li>Thick lines: three.js Line2 add-on (MIT).</li>
+    </ul>
     <p>Based on James O'Donoghue's animations <em>Speed of light around Earth</em>, <em>Speed of light from Earth to Moon</em> and <em>Light speed is fast, but slow</em>. Rendering: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT).</p>
     <form method="dialog"><button>Close</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=14"></script>
 </body>
 </html>

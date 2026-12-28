@@ -467,6 +467,7 @@ function layout() {
   more.hidden = !state.controls; ctl.style.top = '';
   if (state.controls && ctl.getBoundingClientRect().left < more.getBoundingClientRect().right + 12) ctl.style.top = (more.getBoundingClientRect().bottom + 6) + 'px';
   const ctrlBottom = state.controls ? ctl.getBoundingClientRect().bottom : 0;
+  if (state.mode === 'ride') { ridePads(); return; }
   $('caption').style.top = (ctrlBottom + (state.controls ? 12 : 16)) + 'px';
   const capBottom = $('caption').getBoundingClientRect().bottom;
   const footTop = H - document.querySelector('.foot').getBoundingClientRect().height - 8;
@@ -985,6 +986,7 @@ let last = performance.now();
 function frame(now) {
   const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
   if (dirty) layout();
+  if (state.mode === 'ride') { requestAnimationFrame(frame); return; }
   arrivalThisFrame = false;
   const dt = state.paused ? 0 : dtReal * state.speed;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1146,6 +1148,8 @@ for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('cl
   if (state.mode === 'moon' || state.mode === 'system') L.lineup = null;
   if (state.mode === 'system' && was !== 'system') suggestSpeed();
   if (state.mode !== 'system' && was === 'system') { state.speed = 1; $('speed').value = '1'; }
+  if (state.mode === 'ride' && was !== 'ride') enterRide();
+  if (state.mode !== 'ride' && was === 'ride' && ride) ride.hide();
   $('bounce').checked = state.bounce;
   $('from').value = state.from; $('to').value = state.to;
   dirty = true;
@@ -1177,9 +1181,9 @@ $('today').addEventListener('click', () => setDate(todayStr()));
 $('zoom').addEventListener('change', e => { state.view = e.target.value; state.zoomMul = 1; state.pan = [0, 0]; suggestSpeed(); dirty = true; });
 $('bounce').addEventListener('change', e => { state.bounce = e.target.checked; dirty = true; });
 $('size').addEventListener('change', e => { state.size = +e.target.value; dirty = true; });
-$('speed').addEventListener('change', e => { state.speed = +e.target.value; updateRate(); dirty = true; });
+$('speed').addEventListener('change', e => { state.speed = +e.target.value; if (ride) ride.setSpeed(state.speed); updateRate(); dirty = true; });
 $('pause').addEventListener('click', togglePause);
-$('restart').addEventListener('click', restart);
+$('restart').addEventListener('click', () => { if (state.mode !== 'ride') return restart(); if (ride) ride.restart(); if (state.paused) togglePause(); });
 $('controls').addEventListener('click', unlockAudio);
 $('sound').addEventListener('change', e => {
   state.sound = e.target.checked;
@@ -1190,6 +1194,7 @@ function togglePause() {
   state.paused = !state.paused;
   $('pause').textContent = state.paused ? '▶' : '❚❚';
   $('pause').setAttribute('aria-label', state.paused ? 'Play' : 'Pause');
+  if (ride) ride.setPlaying(!state.paused);
 }
 function setControls(on) { state.controls = on; $('controls').hidden = !on; $('show').hidden = on; dirty = true; }
 $('hide').addEventListener('click', () => setControls(false));
@@ -1198,11 +1203,40 @@ document.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('select, input, dialog')) return;
   if (e.key === 'h' || e.key === 'H') setControls(!state.controls);
   else if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  else if (state.mode === 'ride' && ride && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); ride.step(e.key === 'ArrowRight' ? 1 : -1); }
 });
 $('sourcesBtn').addEventListener('click', () => $('sources').showModal());
 window.addEventListener('resize', () => { dirty = true; });
 new ResizeObserver(() => { dirty = true; }).observe($('controls'));
 
+// ---------- Ride the light (loads ride/ride.js the first time it is chosen) ----------
+let ride = null, rideLoading = null;
+function rideReady() {
+  if (!rideLoading) rideLoading = import('./ride/ride.js?v=1').then(m => {
+    ride = m.ride;
+    const sel = $('rideWorld');
+    sel.innerHTML = '<option value="sun">The Sun</option>' + ride.worlds().map(w => `<option value="${w.key}">${w.name}</option>`).join('');
+    ride.onTime(() => { const k = ride.current(); if (sel.value !== k && document.activeElement !== sel) sel.value = k; });
+    return ride;
+  });
+  return rideLoading;
+}
+function ridePads() {                      // keep the ride's own text clear of the page's controls and credit line
+  if (!ride) return;
+  const top = state.controls ? $('controls').getBoundingClientRect().bottom : 0, foot = document.querySelector('.foot');
+  ride.setPads(top + 6, window.innerHeight - foot.getBoundingClientRect().top + 4);
+}
+async function enterRide() {
+  await rideReady();
+  if (state.mode !== 'ride') return;
+  ride.setSpeed(state.speed); ride.setPlaying(!state.paused); ride.show(); ridePads();
+}
+$('ridePrev').addEventListener('click', () => ride && ride.step(-1));
+$('rideNext').addEventListener('click', () => ride && ride.step(1));
+$('rideWorld').addEventListener('change', e => { if (ride) { ride.jump(e.target.value); e.target.blur(); } });
+$('rideFov').addEventListener('change', e => { if (ride) ride.setPassFov(+e.target.value); });
+for (const b of document.querySelectorAll('[data-look]')) b.addEventListener('click', () => { press('data-look', b.dataset.look); if (ride) ride.setLook(b.dataset.look); });
+
 setDate(todayStr());
-window.__light = { distance, scan, position, moonOffset, state, BODY, L, sim, zoomAt };
+window.__light = { distance, scan, position, moonOffset, state, BODY, L, sim, zoomAt, ride: () => ride };
 requestAnimationFrame(frame);
